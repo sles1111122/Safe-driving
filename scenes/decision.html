@@ -42,6 +42,9 @@ const route=[
  priority:kind==='幹線道'||(kind==='同級'&&side<0),
  elapsed:0,active:false,stopped:false,entered:false,slow:false,error:''
 }))
+// 速度單位 m/s。行人從人行道走至對側人行道，車流另用獨立速度。
+const walkSpeed=1.4,carSpeed=8.5,curb=8.4
+const walkTime=2*curb/walkSpeed
 let world,vehicle,person,limbs,index=0,until=0
 function setup(api){
  world=api
@@ -92,10 +95,10 @@ function tick(dt){
   q.active=true
   q.duration=Math.max(3,Math.min(5,gap/Math.max(6,p.v)))
  }
- // 第四處先紅燈放行橫向車，第八處綠燈仍有行人。使用主場景的燈色作為唯一判定依據。
+ // 第四處紅燈 8 秒供橫向車通過，第八處紅燈涵蓋整段步行及清空時間。
  const light=world.crossings[2]
  if(q.signal&&!q.clockStarted){
-  light.offset=(q.walk?0:24)+32-p.time%32
+  light.offset=32-(q.walk?walkTime+.8:8)+32-p.time%32
   world.updateCrossings(p)
   q.clockStarted=q.active
  }
@@ -110,23 +113,25 @@ function tick(dt){
  const z=-d
  let clear=false
  if(q.walk){
-  person.visible=true
-  const x=s*(8.1-t*1.55)
+  // 每個情境只過街一次。紅燈以外不產生橫越車道的行人。
+  const exited=t>=walkTime||(q.signal&&phase!==0)
+  person.visible=!exited
+  const x=s*(curb-Math.min(t,walkTime)*walkSpeed)
   person.position.set(x,0,z+10);person.rotation.y=s*Math.PI/2
   for(const {s:limbSide,arm,leg} of limbs){
    leg.rotation.x=limbSide*Math.sin(t*7)*.51;arm.rotation.x=-leg.rotation.x
   }
   // 以步行方向判斷是否已經過車身遠側。安全餘裕是遊戲參數。
-  const exited=x*s<=-7.4
   const behind=(p.x-x)*s-hw
   clear=exited||behind>=3
-  if(exited)person.visible=false
   if(gap<=12&&!clear&&!q.entered)q.shouldStop=true
   if(!exited&&Math.abs(x-p.x)<hw+.35&&Math.abs(d-10)<hl+.25)q.error='與行人發生碰撞'
  }else if(s){
   vehicle.visible=true
-  const speed=6
-  const x=s*(q.signal?27-t*speed:q.priority?15.8+12*Math.max(0,1-t/q.duration)**2:15.8+(q.duration-1.6-t)*speed)
+  // 有路權的橫向車等速通行，需讓車的從相同初速均勻煞停。
+  const brakeTime=3.2
+  const approach=15.8+carSpeed*Math.max(0,brakeTime-t)**2/(2*brakeTime)
+  const x=s*(q.signal?34-t*carSpeed:q.priority?approach:(q.duration+.5-t)*carSpeed)
   vehicle.position.set(x,0,z-s*1.8)
   vehicle.rotation.y=s*Math.PI/2
   clear=(!q.signal&&q.priority)||(p.x-x)*s>4.2
