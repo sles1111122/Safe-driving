@@ -26,7 +26,9 @@ small{font:bold italic 16px Arial;opacity:.86;margin-right:12px}
 #profile,#next{font-size:13px;color:#565780;line-height:1.6}
 #open{display:block;text-align:center;padding:9px;font-size:16px;margin-top:10px;border-radius:12px}
 #open[hidden]{display:none}
-nav a.done:after{content:"✓";border:0;transform:none;width:auto;height:auto}
+#reset{background:transparent;color:#514c88;border:1px solid #cccce4;border-radius:12px;padding:6px 14px;cursor:pointer;margin-top:8px;font:inherit;font-size:14px}
+nav a.done{cursor:not-allowed;filter:saturate(.4)}
+nav a.done:after{content:"已鎖定";font-size:13px;white-space:nowrap;border:0;transform:none;width:auto;height:auto}
 footer{margin-top:14px}
 @media(max-height:900px){body{padding-block:17px}main{padding-block:18px}main>svg{height:50px}h1{font-size:clamp(22px,4vw,31px);margin:2px 0}p{margin-bottom:12px}nav a{padding-block:7px}nav a+a{margin-top:14px}#ai{margin-top:16px;padding:10px 14px}footer{margin-top:9px}}
 </style>
@@ -68,21 +70,31 @@ footer{margin-top:14px}
 <div id="next"></div><div id="profile"></div>
 <a id="open" href="assessment.html" hidden>查看 AI 能力報告</a>
 </section>
-<footer>建議使用電腦鍵盤操作，開啟音效體驗完整情境。<br><a style="all:revert;cursor:pointer;color:#454ad5" href="records.html">設定前後測、查看紀錄與匯出</a></footer>
+<button id="reset">清空重來</button>
+<footer>建議使用電腦鍵盤操作，開啟音效體驗完整情境。<br><a style="all:revert;cursor:pointer;color:#454ad5" href="records.html">🔒 設定前後測、查看紀錄與匯出</a></footer>
 </main>
-<script src="scenes/records.js"></script>
+<script src="scenes/records.js?v=locks1"></script>
 <script src="assessment.js"></script>
 <script>
+document.querySelector('#reset').onclick=()=>{
+ if(confirm('清空目前四關進度並以新匿名編號開始前測？原有紀錄會保留在管理頁。')){
+  DrivingRecords.configure({},true)
+  location.reload()
+ }
+}
 Assessment.watch(()=>{
  const {selected,profile,done}=Assessment.read()
  document.querySelector('#total').textContent=done+' / 4'
  document.querySelector('#meter').innerHTML=selected.map(r=>'<i class="'+(r?'done':'')+'"></i>').join('')
  document.querySelectorAll('nav a').forEach((a,i)=>{
+  if(selected[i])a.removeAttribute('href')
+  else a.href='scenes/'+Assessment.games[i][0]+'.html'
+  a.setAttribute('aria-disabled',String(!!selected[i]))
   a.classList.toggle('done',!!selected[i])
-  a.setAttribute('aria-label',Assessment.games[i][1]+(selected[i]?' 已完成':' 未完成'))
+  a.setAttribute('aria-label',Assessment.games[i][1]+(selected[i]?' 已完成，已鎖定':' 未完成'))
  })
  document.querySelector('#profile').textContent=Assessment.label(profile)
- if(!profile.phase)document.querySelector("#profile").textContent+="。要建立後測基準，請先在下方設定前測。"
+
  document.querySelector('#next').textContent=done===4?'四項測驗已完成，能力報告已產生。':'再完成 '+(4-done)+' 項測驗，即可查看四項能力分數與練習建議。'
  document.querySelector('#open').hidden=done!==4
 })

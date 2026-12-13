@@ -7,16 +7,20 @@ button,select{font:inherit;border:1px solid #ddd;border-radius:10px;padding:8px 
 button{background:#454ad5;color:white;cursor:pointer}button:disabled{opacity:.45}code{overflow-wrap:anywhere}
 table{width:100%;white-space:nowrap;text-align:left}td,th{padding:8px;border-bottom:1px solid #dedeee}a{color:#454ad5}
 </style>
-<main><a href="./">← 回到訓練平台</a><h1>測驗紀錄</h1>
+<form id="gate" style="max-width:380px;margin:10vh auto;padding:22px">
+<a href="./">← 回到訓練平台</a><section><h2>測驗紀錄管理</h2>
+<label>管理密碼<input type="password" required autofocus autocomplete="off" id="password" style="display:block;font:inherit;box-sizing:border-box;width:100%;padding:8px;margin:12px 0"></label>
+<button>解鎖</button><span role="alert" id="error"></span></section></form>
+<main hidden><a href="./">← 回到訓練平台</a><h1>測驗紀錄</h1>
 <section>目前匿名編號　<select id="pid" aria-label="切換匿名編號" style="max-width:100%"></select>
 <p>紀錄只保存在此瀏覽器，不會自動上傳。首次測驗請用新編號，回測可選擇既有編號。切換後請重新選擇標籤。清除網站資料會刪除紀錄，請先下載備份。</p>
-<label>測驗階段<select id="phase"><option value="">未設定</option><option value="pre">前測</option><option value="training">訓練</option><option value="post">後測</option></select></label>
+<label>測驗階段<select id="phase"><option value="pre">前測</option><option value="training">訓練</option><option value="post">後測</option></select></label>
 <label>難度標籤<select id="difficulty"><option value="">未設定</option><option value="easy">簡單</option><option value="medium">中等</option><option value="hard">困難</option></select></label>
 <button id="fresh">下一位受測者</button>
 <p>標籤自動儲存，只套用於之後開始的測驗，不改變難度或計分。</p></section>
 <section><button id="mine">匯出目前編號 CSV</button><button id="all">合併匯出全部 CSV</button>
 <div style="overflow:auto"><table><thead><tr><th>開始時間</th><th>編號末六碼</th><th>測驗</th><th>完成事件</th><th>狀態</th><th>明細</th></tr></thead><tbody></tbody></table></div></section></main>
-<script src="scenes/records.js"></script>
+<script src="scenes/records.js?v=locks1"></script>
 <script>
 const data=DrivingRecords,$=s=>document.querySelector(s)
 function render(){
@@ -41,6 +45,24 @@ function render(){
 }
 for(const el of document.querySelectorAll('#phase,#difficulty'))el.onchange=()=>data.configure({phase:$('#phase').value,difficulty:$('#difficulty').value})
 $('#pid').onchange=()=>{data.select($('#pid').value);render()}
-$('#fresh').onclick=()=>{if(confirm('建立新的匿名編號？既有紀錄會保留，階段與難度標籤將清空。')){data.configure({},true);render()}}
-addEventListener('pageshow',render);addEventListener('storage',render)
+$('#fresh').onclick=()=>{if(confirm('建立新的匿名編號？既有紀錄會保留，將開始前測並重設難度。')){data.configure({},true);render()}}
+const gate=$('#gate'),panel=$('main'),pw=$('#password')
+let generation=0
+gate.onsubmit=async e=>{
+ e.preventDefault()
+ const ticket=++generation,enc=new TextEncoder()
+ const bytes=enc.encode(pw.value)
+ pw.value=''
+ try{
+  const key=await crypto.subtle.importKey('raw',bytes,'PBKDF2',false,['deriveBits'])
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode('b6e1371c52046658c5551f95ef29dd7c'),iterations:600000,hash:'SHA-256'},key,256)
+  if(ticket!==generation)return
+  if(Array.from(new Uint8Array(bits),x=>x.toString(16).padStart(2,'0')).join('')!=='300161d1059fdb887b054de97f86725df7932a97c7de9f9063704b1503610f92'){
+   $('#error').textContent='密碼錯誤，請重試。';pw.focus();return
+  }
+  render();gate.hidden=true;panel.hidden=false
+ }catch{$('#error').textContent='無法驗證，請使用 HTTPS 開啟網站。'}
+}
+addEventListener('pagehide',()=>{generation++;panel.hidden=true;gate.hidden=false;pw.value='';$('#error').textContent=''})
+addEventListener('storage',()=>{if(!panel.hidden)render()})
 </script></html>

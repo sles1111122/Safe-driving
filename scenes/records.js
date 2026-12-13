@@ -25,20 +25,21 @@ window.DrivingRecords=(()=>{
  function profile(){
   let data=read('profile')
   if(!data){
-   data={participant_id:'P-'+uid(),phase:null,difficulty:null}
+   data={participant_id:'P-'+uid(),phase:"pre",difficulty:null}
    write('profile',data)
   }
+  if(!data.phase){data.phase="pre";write("profile",data)}
   return data
  }
  function configure({phase,difficulty},fresh=false){
-  const data={...profile(),phase:phase||null,difficulty:difficulty||null}
+  const data={...profile(),phase:phase||"pre",difficulty:difficulty||null}
   if(fresh)data.participant_id='P-'+uid()
   write('profile',data)
   return data
  }
  function select(id){
   if(!runs().some(r=>r.participant_id===id))return
-  write('profile',{participant_id:id,phase:null,difficulty:null})
+  write('profile',{participant_id:id,phase:"pre",difficulty:null})
  }
  function runs(){
   const ids=new Set(memory.keys())
@@ -67,12 +68,23 @@ window.DrivingRecords=(()=>{
   a.download=name+'-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  }
  function create(game,planned_events){
+  const initial=profile()
+  function guard(){
+   const p=profile()
+   if(p.participant_id!==initial.participant_id||p.phase!==initial.phase||p.difficulty!==initial.difficulty||
+      (run?.run_status!=='completed'&&Assessment.read().selected.some(r=>r?.game===game))){
+    location.replace('../')
+   }
+  }
+  addEventListener('pageshow',e=>{if(e.persisted)location.replace('../');else guard()})
+  addEventListener('storage',e=>{if(e.key?.startsWith(prefix))guard()})
   let run,current,clock=null,extras=null,device=null
+  guard()
   const held=new Set()
   function save(){if(run)write('run.'+run.run_id,run)}
   function start(){
    if(run)return
-   const person=profile(),key='sequence.'+person.participant_id
+   const person=initial,key='sequence.'+person.participant_id
    const test_order=(read(key)||0)+1
    write(key,test_order)
    run={schema_version:1,...person,game,test_order,run_id:uid(),run_status:'in_progress',
@@ -143,7 +155,9 @@ window.DrivingRecords=(()=>{
    const home=document.createElement('button')
    home.type='button';home.textContent='回首頁看判定進度';home.style.margin='4px'
    home.onclick=()=>location.assign('../')
+   for(const retry of parent.querySelectorAll('#retry,button[onclick="location.reload()"]'))retry.style.display='none'
    parent.append(btn,home)
+   home.focus()
   }
   // 離開頁面前同步寫入。瀏覽器若強制終止，保留最近一次 in_progress 快照。
   addEventListener('pagehide',()=>{

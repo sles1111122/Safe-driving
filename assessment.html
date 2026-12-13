@@ -35,7 +35,7 @@ summary{cursor:pointer;font-weight:700}details{font-size:14px}footer{font-size:1
 </details>
 <footer>報告只在此瀏覽器產生。切換編號或標籤請至 <a href="records.html">測驗紀錄</a>。</footer>
 </main>
-<script src="scenes/records.js"></script><script src="assessment.js"></script>
+<script src="scenes/records.js?v=locks1"></script><script src="assessment.js"></script>
 <script>
 const $=s=>document.querySelector(s)
 function element(tag,text,cls){
@@ -62,7 +62,7 @@ Assessment.watch(()=>{
   const score=element('strong',item.score);score.append(element('small',' / 100'))
   top.append(element('h2',item.title),score)
   const meter=document.createElement('meter');meter.max=100;meter.value=item.score;meter.setAttribute('aria-label',item.title)
-  const link=element('a','再練一次 →');link.href='scenes/'+item.key+'.html'
+  const link=element('small','已完成，已鎖定')
   box.append(top,meter,element('p',item.facts),element('p',item.tip,'tip'),element('small','第 '+item.order+' 次測驗 · '+new Date(item.date).toLocaleString('zh-TW')),link)
   $('#cards').append(box)
  }

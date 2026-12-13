@@ -30,7 +30,7 @@ th{color:#74efda}#result p{font-size:.87em;color:#c5d7e8}
 
 <dialog id="crash"><b>發生碰撞</b><p>繼續後將回到碰撞前，保留已完成的任務。</p><button id="resume">繼續</button></dialog>
 <dialog id="result"><b>第三關完成</b><h2>精準駕駛挑戰 6 / 6</h2><table id="report"></table><p>最小淨距為兩車車身間距。行進中打燈則計算至開始轉向的時間，未打燈以 — 表示。</p><button id="download">下載 CSV</button><button onclick="location.reload()">再練一次</button></dialog>
-<script src="records.js"></script>
+<script src="records.js?v=locks1"></script><script src="../assessment.js"></script>
 <script>
 const logbook=DrivingRecords.create("control",6)
 const $=s=>document.querySelector(s), frame=$('#world')
