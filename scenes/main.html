@@ -408,7 +408,7 @@ function drive(dt){
   else if(p.v>0){
    if(!p.centerTime)p.centerFrom=p.yaw
    p.centerTime=(p.centerTime||0)+dt
-   const remaining=Math.max(0,1-p.centerTime/.32)
+   const remaining=Math.max(0,1-p.centerTime/.5)
    p.yaw=remaining?p.centerFrom*remaining*remaining:0
   }
  }
