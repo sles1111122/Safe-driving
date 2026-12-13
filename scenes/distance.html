@@ -32,9 +32,14 @@ header b{margin-left:15px}
 #progress i{background:#ffffff42;height:6px;flex:1;border-radius:4px}
 #progress .done{background:#64efd8}
 #progress .current{background:white}
+#guide{position:fixed;top:15vh;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;padding:9px 16px;border:1px solid #ffffff45;border-radius:14px;background:#10283eed;color:#ffdf83;font:bold clamp(12px,1.25vw,18px)/1.5 system-ui;text-align:center;pointer-events:none}
+#guide span{display:inline-block;margin:0 .45em}
+body:has(#overlay:not([hidden])) #guide{display:none}
+@media(max-width:750px){#guide{top:30vh;padding:5px 8px}}
 </style>
 <iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
 <header>第四關<b>距離與速度感知</b><div id="progress" role="progressbar" aria-label="已完成測驗" aria-valuemin="0" aria-valuemax="9"></div></header><button id="sound" hidden>喇叭開</button>
+<aside id="guide"><span id="laneHint">請保持在右側車道</span><span>與前車至少相隔 2 條白線，車速越快距離越長</span></aside>
 <footer>↑ 加速　↓ 煞車　← → 自由轉向　Z / X 方向燈　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
 <small>第四關　／　直線跟車　·　9 次情境</small>
@@ -98,6 +103,7 @@ addEventListener('message',e=>{
  }
  light.junction=true;light.layout(true);light.road.visible=true;light.simple.visible=false
  light.signals.visible=true;light.labels.forEach(o=>o.visible=false)
+ const laneHint=$("#laneHint")
  const down=win.onkeydown,up=win.onkeyup
  // 方向鍵交給主場景，保持玩家實際航向及橫向位置。
  function clear(){game.clearInput()}
@@ -215,6 +221,8 @@ addEventListener('message',e=>{
   if(press&&!honked&&elapsed>.85){
    horn(rush);honked=true;ding=elapsed
   }
+  const hint=rush&&honked?(returning?'確認安全後切回右側':'請換至左側車道禮讓'):'請保持在右側車道'
+  if(laneHint.textContent!==hint)laneHint.textContent=hint
   if(rush&&!passing&&honked&&elapsed-ding>4.5){horn(true);ding=elapsed}
   // 長鳴後只有前車自動換道。後車留在原本的右側車道。
   if(rush&&honked){
