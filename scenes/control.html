@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第三關｜精準駕駛挑戰</title>
+<style>
+body{margin:0;background:#10273e;color:white;font:600 clamp(14px,1.25vw,21px)/1.5 system-ui}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+section,aside,footer,dialog{position:fixed;background:#0c263eee;border:1px solid #ffffff55;border-radius:18px;padding:12px 20px;box-shadow:0 6px 24px #10273e20;pointer-events:none}
+section{top:2vh;left:1.4vw}b{color:#74efda}nav{display:flex;gap:5px;margin-top:8px}
+i{background:#ffffff44;flex:1;height:6px;border-radius:8px}i.done{background:#74efda}i.now{background:white}
+aside,footer{left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:90vw}
+aside{top:15%;font-size:1.05em}footer{bottom:1%;font-size:.82em;padding:6px 16px}
+dialog{color:white;text-align:center;pointer-events:auto;padding:32px}dialog::backdrop{background:#10273e88}
+button{font:inherit;background:#74efda;border:none;padding:10px 24px;border-radius:12px;color:#103047;cursor:pointer}
+@media(max-width:720px){section{font-size:12px;padding:6px}aside{top:21%;padding:6px 10px}}
+</style>
+<iframe id="world" title="駕駛座"></iframe>
+<section>第三關　<b>精準駕駛挑戰</b>　<span id="score"></span><nav></nav></section>
+<aside><b id="task"></b><div id="hint"></div></aside>
+<footer>↑ 加速　↓ 煞車　 Z 左燈　X 右燈　← → 變換車道／轉向　 P 暫停</footer>
+<dialog><b>第三關完成</b><h2>精準駕駛挑戰 9 / 9</h2><p>超車、左轉、路口迴轉各完成 3 次</p><button onclick="location.reload()">再練一次</button></dialog>
+<script>
+const $=s=>document.querySelector(s), frame=$('#world')
+addEventListener('message',e=>{
+ if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data!=='driving-ready')return
+ const win=e.source, game=win.drivingScene
+ const {scene,T,player:p,batch,cars}=game
+ // 保留共用座艙、天空、照明與三個鏡頭，讓整座街區相對座艙移動。
+ for(const o of [...scene.children]){
+  if(!o.isLight&&!o.isCamera&&!o.material?.isShaderMaterial&&!o.children.some(m=>m.layers.mask===2))scene.remove(o)
+ }
+ const root=new T.Group()
+ scene.add(root)
+ const S=240, PI=Math.PI, inner=1.8, outer=5.4
+ const crown=new T.DodecahedronGeometry(.5)
+ const tile=batch(add=>{
+  add(120,-.18,120,S,.3,S,0x77ac82)
+  for(let axis=0;axis<2;axis++){
+   function box(x,y,z,w,h,d,c,g){
+    if(axis)add(z,y,x,d,h,w,c,g)
+    else add(x,y,z,w,h,d,c,g)
+   }
+   box(0,-.05+axis*.003,120,15,.1,S,0x495467)
+   for(const side of [-1,1]){
+    box(side*.13,.017,120,.11,.02,218,0xffc642)
+    box(side*7.25,.017,120,.16,.02,218,0xfafafa)
+    box(side*8.7,.06,120,2.4,.14,222,0xdce0dc)
+    for(let z=15;z<230;z+=10)box(side*3.6,.017,z,.14,.02,4,0xffffff)
+    for(let j=0;j<9;j++)box(side*(.5+j*.79),.02,9.3,.46,.02,2.8,0xffffff)
+    for(let j=0;j<14;j++){
+     const z=16+j*16
+     box(side*10,1.45,z,.34,2.9,.34,0x775546)
+     box(side*10,3.65,z,3.4,4,3.4,j%2?0x32866c:0x52a567,crown)
+    }
+    for(let j=0;j<9;j++){
+     const z=24+j*24,h=8+(j*7+axis*3)%17
+     box(side*22,h/2,z,16,h,18,[0xe6d5be,0xb8cada,0xf2e8d6][j%3])
+     for(let y=3;y<h;y+=3)box(side*13.94,y,z,.14,1.35,15,0x577894)
+     box(side*22,h,z,16.5,.4,18.5,0xf6f1e6)
+    }
+   }
+  }
+ })
+ const tiles=[]
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const t=tile.clone();root.add(t);tiles.push({i,j,t})
+ }
+ scene.remove(tile)
+ // 以路口為原點，s 為沿路距離，l 為右側偏移。方向依序為北、西、南、東。
+ const dx=[0,-1,0,1],dz=[-1,0,1,0]
+ function point(x,z,d,s,l){return {x:x+dx[d]*s-dz[d]*l,z:z+dz[d]*s+dx[d]*l}}
+ const mod=(n,m)=>((n%m)+m)%m
+ const wrap=n=>mod(n+1.5*S,3*S)-1.5*S
+ let x=0,z=S,d=0,s=30,l=outer,pose=point(x,z,d,s,l),heading=0
+ let count=0,move=null,armed=false,target=null,warning='',until=0
+ const names=['變換車道超車','路口左轉','路口迴轉']
+ const traffic=[]
+ for(let dir=0;dir<4;dir++)for(let road=-1;road<=1;road++)for(const lane of [inner,outer]){
+  for(let j=0;j<6;j++){
+   const body=cars[(traffic.length*5+dir)%cars.length].body.clone()
+   root.add(body);body.visible=true;body.rotation.y=dir*PI/2
+   const offset=lane===outer?60:110
+   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*120+offset+dir*11,lane)
+   traffic.push({...a,dir,lane,body,speed:lane===outer?5.5:11})
+  }
+ }
+ const streams=[0,1,2,3].map(dir=>traffic.filter(a=>a.dir===dir))
+ const along=a=>(a.x-pose.x)*dx[d]+(a.z-pose.z)*dz[d]
+ const lateral=a=>-(a.x-x)*dz[d]+(a.z-z)*dx[d]
+ const inLane=lane=>traffic.filter(a=>a.dir===d&&Math.abs(lateral(a)-lane)<.1)
+ const ahead=lane=>inLane(lane).filter(a=>along(a)>0).sort((a,b)=>along(a)-along(b))[0]
+ function clear(lane){return !inLane(lane).some(a=>along(a)>-16&&along(a)<15)}
+ function warn(msg){warning=msg;until=p.time+2}
+ function progress(){
+  $('#score').textContent=count+' / 9'
+  $('nav').innerHTML=Array.from({length:9},(_,i)=>'<i class="'+(i<count?'done':i===count?'now':'')+'"></i>').join('')
+  $('#task').textContent=count<9?'第 '+(1+Math.floor(count/3))+' 輪　'+names[count%3]:'挑戰完成'
+ }
+ function complete(){
+  count++;target=null;until=0;progress()
+  if(count===9){game.finish();$('dialog').showModal()}
+ }
+ function steer(side){
+  if(move||count===9)return
+  if(p.signal!==side)return warn(side<0?'先按 Z 打左方向燈':'先按 X 打右方向燈')
+  if(side<0&&l===inner&&count%3){
+   if(s>S-7.2)return warn('已過轉向點，請在下一個路口再試')
+   armed=true;until=0;return
+  }
+  if(side<0&&l===inner||side>0&&l===outer)return warn('已在最側車道')
+  if(s<13||s>S-35)return warn('路口內請維持車道，通過後再換道')
+  const to=side<0?inner:outer
+  if(!clear(to))return warn('鄰車太近，請等安全空檔')
+  if(count%3===0&&side<0){
+   const a=ahead(outer)
+   if(!a||along(a)>55)return warn('先接近前車至 55 公尺內')
+   target=a
+  }
+  if(target&&side>0&&along(target)>-15)return warn('超過前車至少 15 公尺再切回')
+  move={to,at:s,side};until=0
+ }
+ const down=win.onkeydown
+ win.onkeydown=k=>{
+  if(['ArrowLeft','ArrowRight'].includes(k.code)){
+   k.preventDefault()
+   if(!k.repeat&&!win.document.querySelector('dialog').open)steer(k.code==='ArrowLeft'?-1:1)
+  }else down(k)
+ }
+ for(const type of ['keydown','keyup'])addEventListener(type,k=>{
+  if(count===9)return
+  if(k.code.startsWith('Arrow'))k.preventDefault()
+  win.dispatchEvent(new win.KeyboardEvent(type,{code:k.code,repeat:k.repeat}))
+ })
+ // 路口內的車先行。玩家接近時，橫向車在停止線外等候。
+ function flow(dt){
+  const next=point(x,z,d,S,0), claim=s>S-48||move?.arc
+  for(const a of traffic){
+   a.x=pose.x+wrap(a.x-pose.x);a.z=pose.z+wrap(a.z-pose.z)
+   const i=Math.round(a.x/S),j=Math.round(a.z/S)
+   a.key=i+','+j
+   a.gap=(i*S-a.x)*dx[a.dir]+(j*S-a.z)*dz[a.dir]
+  }
+  const busy=new Map()
+  for(const a of traffic)if(Math.abs(a.gap)<14)busy.set(a.key,a.dir%2)
+  for(const a of traffic){
+   const u=dx[a.dir],v=dz[a.dir]
+   let step=a.speed*dt
+   const atTarget=claim&&a.key===Math.round(next.x/S)+','+Math.round(next.z/S)
+   const behind=a.key===Math.round(x/S)+','+Math.round(z/S)&&s<17
+   if(a.gap>=14&&a.gap<16){
+    if((atTarget&&(a.dir%2!==d%2||((armed||move?.arc)&&a.dir!==d)))||behind||
+      (busy.has(a.key)&&busy.get(a.key)!==a.dir%2))step=Math.min(step,a.gap-14)
+    else busy.set(a.key,a.dir%2)
+   }
+   function follow(b,space){
+    const rx=b.x-a.x,rz=b.z-a.z,dist=rx*u+rz*v
+    if(dist>0&&dist<12&&Math.abs(rx*v-rz*u)<1.95)step=Math.min(step,Math.max(0,dist-space))
+   }
+   for(const b of streams[a.dir])follow(b,8)
+   follow(pose,7)
+   a.x+=u*step;a.z+=v*step
+   a.body.position.set(a.x,0,a.z)
+  }
+  return traffic.some(a=>Math.abs(a.x-next.x)<13.99&&Math.abs(a.z-next.z)<13.99&&
+    (a.dir%2!==d%2||armed&&a.dir!==d))
+ }
+ function guide(){
+  const left=Math.ceil(S-s)
+  if(move)return move.arc?'保持油門，沿彎道駛出路口':'留意後照鏡，正在變換車道'
+  if(until>p.time)return warning
+  if(s<13||s>S-7.2)return '直行通過路口，留意來車'
+  if(s>S-35&&(count%3===0||l===outer))return '通過路口後再變換車道'
+  if(count%3===0){
+   if(target)return along(target)>-15?'加速超越外側車輛，保持在內側':'確認右後方安全，按 X 再按 → 切回外側'
+   const a=ahead(outer)
+   return !a||along(a)>55?'按 ↑ 跟上外側前車':'前車 '+Math.round(along(a))+' m　確認左後方，按 Z 再按 ← 超車'
+  }
+  if(l===outer)return '確認左後方安全，按 Z 再按 ← 進入內側'
+  return '路口 '+left+' m　'+(armed?'按 ↓ 減至 20 km/h 以下，確認安全再前進':'按 Z 再按 ← 準備'+(count%3===1?'左轉':'迴轉'))
+ }
+ function render(){
+  root.rotation.y=-heading
+  root.position.set(-pose.x,0,-pose.z).applyAxisAngle(root.up,-heading)
+  for(const {i,j,t} of tiles)t.position.set((Math.floor(pose.x/S)+i)*S,0,(Math.floor(pose.z/S)+j)*S)
+  const msg=guide()
+  if($('#hint').textContent!==msg)$('#hint').textContent=msg
+ }
+ function tick(dt){
+  p.x=p.yaw=p.steer=0
+  if(!move?.arc&&p.signal!==-1)armed=false
+  const occupied=flow(dt)
+  p.v=Math.min(p.v,(move?.arc?20:50)/3.6)
+  let travel=p.v*dt
+  if(!move?.arc){
+   const front=ahead(l)
+   if(target&&along(target)<-340)target=inLane(outer).filter(a=>along(a)<-15).sort((a,b)=>along(b)-along(a))[0]||target
+   if(front&&along(front)<travel+7){
+    travel=Math.max(0,along(front)-7);p.v=travel/dt
+    if(!move&&count%3!==0)warn('已輔助保持車距，留意前車')
+   }
+   if(s<=S-14&&s+travel>=S-14&&occupied){
+    travel=S-14-s;p.v=0;warn('路口有車，請等候淨空再按 ↑')
+   }
+   if(armed&&s<=S-7.2&&s+travel>=S-7.2){
+    if(p.v>20/3.6){
+     armed=false;p.signal=0;warn('車速過快，請直行至下一個路口再試')
+    }else{
+     const r=count%3===1?9:3.6
+     move={arc:true,r,angle:0,pivot:point(x,z,d,S-7.2,inner-r),quarters:count%3===1?1:2}
+     travel-=S-7.2-s
+    }
+   }
+  }
+  if(move?.arc){
+   const m=move
+   m.angle=Math.min(m.quarters*PI/2,m.angle+travel/m.r)
+   heading=d*PI/2+m.angle
+   pose={x:m.pivot.x+Math.cos(heading)*m.r,z:m.pivot.z-Math.sin(heading)*m.r}
+   p.steer=-.85
+   if(m.angle>=m.quarters*PI/2){
+    x+=dx[d]*S;z+=dz[d]*S;d=(d+m.quarters)%4
+    l=m.quarters===1?inner:outer;s=7.2
+    armed=false;move=null;p.signal=0;complete()
+   }
+  }else{
+   s+=travel
+   heading=d*PI/2
+   let offset=l
+   if(move){
+    const t=Math.min(1,(s-move.at)/20)
+    offset+=(move.to-l)*t*t*(3-2*t)
+    heading-=Math.atan((move.to-l)*6*t*(1-t)/20)
+    p.steer=move.side*.45*Math.sin(2*PI*t)
+    if(t>=1){
+     l=move.to;move=null;p.signal=0
+     if(target&&l===outer)complete()
+    }
+   }
+   if(s>=S){s-=S;x+=dx[d]*S;z+=dz[d]*S}
+   pose=point(x,z,d,s,offset)
+  }
+  render()
+ }
+ progress();game.start(tick);tick(0)
+})
+frame.src='main.html?lesson=1&v=width2'
+</script>
+</html>
