@@ -172,19 +172,19 @@ addEventListener('message',e=>{
   const lights=tile.lights=new T.Group()
   tile.t.add(lights)
   for(let dir=0;dir<4;dir++){
-   for(const depth of [11.8,-10]){
-    const post=batch(add=>{
-     add(8.1,2.8,depth,.16,5.6,.16,0x384754)
-     add(5.7,5.5,depth,5,.16,.16,0x384754)
-     add(3.6,5,depth,2.4,.92,.34,0x182637)
-     if(depth>0)add(3.6,.023,depth,7,.025,.35,0xffffff)
-    })
-    lights.add(post);post.rotation.y=dir*PI/2
-    for(let n=0;n<3;n++){
-     const lamp=new T.Mesh(lens,off)
-     lamp.position.set(2.85+n*.75,5,depth+.2);post.add(lamp)
-     tile.lamps.push({lamp,n,axis:dir%2})
-    }
+   // 每個來向一組，停在停止線前仍看得到燈面。
+   const depth=-10
+   const post=batch(add=>{
+    add(8.1,2.8,depth,.16,5.6,.16,0x384754)
+    add(5.7,5.5,depth,5,.16,.16,0x384754)
+    add(3.6,5,depth,2.4,.92,.34,0x182637)
+    add(3.6,.023,11.8,7,.025,.35,0xffffff)
+   })
+   lights.add(post);post.rotation.y=dir*PI/2
+   for(let n=0;n<3;n++){
+    const lamp=new T.Mesh(lens,off)
+    lamp.position.set(2.85+n*.75,5,depth+.2);post.add(lamp)
+    tile.lamps.push({lamp,n,axis:dir%2})
    }
   }
  }
@@ -275,21 +275,17 @@ addEventListener('message',e=>{
    if(d!==dir)target=null
    d=dir;x=cx;z=cz
   }
-  if(contact||count%3||entry||extent<=14||d!==dir)return
-  const lane=lateral(pose)
-  if(target&&(along(target.car)>135||(!target.inside&&along(target.car)<-8)||along(target.car)<-160||Math.abs(lateral(target.car)-outer)>1))target=null
-  if(lane>=3.6&&lane<7.2){
-   if(target?.passed&&along(target.car)<-8&&p.signal===1&&lane>=4.3&&aligned){
-    p.signal=0;complete();return
-   }
-   if(target&&p.signal===-1&&along(target.car)>0)target.signaled=true
+  if(contact||count%3||!target||d!==dir)return
+  const lane=lateral(pose),gap=along(target.car)
+  if(gap>135||gap< -160||Math.abs(lateral(target.car)-outer)>1){
+   target=null;return
   }
-  if(target&&lane>0&&lane<3.6){
-   if(!target.inside&&(target.signaled||p.signal===-1)&&along(target.car)>0){
-    target.inside=true
-    if(p.signal===-1)p.signal=0
-   }
-   if(target.inside&&along(target.car)<-12)target.passed=true
+  // 在內側由後往前超越指定車，車尾通過對方車頭即完成。
+  if(lane>0&&lane<3.6&&gap>0)target.inside=true
+  if(!target.inside&&gap< -8){target=null;return}
+  if(entry||extent<=14)return
+  if(target.inside&&gap<=-game.vehicleSize.length&&lane>0&&lane<7.2&&aligned){
+   p.signal=0;complete()
   }
  }
  let steering=0,pressTime=0,previous=0
