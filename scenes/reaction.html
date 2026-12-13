@@ -34,28 +34,42 @@ header b{margin-left:15px}
 #progress .current{background:white}
 </style>
 <iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
-<header>第二關<b>危機瞬間</b><div id="progress" role="progressbar" aria-label="已完成測驗" aria-valuemin="0" aria-valuemax="6"></div></header><button id="sound" hidden>鈴聲開</button>
+<header>第二關<b>危機瞬間</b><div id="progress" role="progressbar" aria-label="已完成測驗" aria-valuemin="0" aria-valuemax="9"></div></header><button id="sound" hidden>鈴聲開</button>
 <footer>自動巡航 50 km/h　按住 ↓ 或空白鍵煞車　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
 <small>第二關　／　反應測驗</small>
 <h1>危機瞬間</h1>
-<p>全程六次測驗，車輛自動保持車道並加速至 50 km/h。按住 ↓ 或空白鍵持續煞車，按到停穩後繼續按住可保持靜止。放開就會逐漸回速。</p>
-<p>途中可能有手機鈴聲，不用接聽。系統會記錄反應時間與煞停距離，結束後可下載紀錄。</p>
+<p>全程九次測驗，車輛自動保持車道並加速至 50 km/h。按住 ↓ 或空白鍵持續煞車，按到停穩後繼續按住可保持靜止。放開就會逐漸回速。</p>
+<p>途中可能有手機鈴聲，不用接聽。系統會記錄煞車反應時間和碰撞結果，結束後可下載紀錄。</p>
 <button id="start" disabled>載入駕駛環境中…</button>
 </section></main>
 <script>
 const $=id=>document.getElementById(id)
 const random=(a,b)=>a+Math.random()*(b-a)
-const names=['前車突然煞車','路口車輛衝出','行人突然衝出']
-const order=[0,0,1,1,2,2,-1,-1]
-for(let i=order.length-1;i>0;i--){
- const j=Math.floor(Math.random()*(i+1))
- ;[order[i],order[j]]=[order[j],order[i]]
+function shuffle(items){
+ for(let i=items.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1))
+  ;[items[i],items[j]]=[items[j],items[i]]
+ }
+ return items
 }
+const order=shuffle([0,0,0,1,1,1,2,2,2,-1,-1,-1])
+const side=()=>Math.random()<.5?-1:1
+const runners=shuffle([-1,1,side()])
+const nearCorner=shuffle([false,false,Math.random()<.65])
+// 路口配置與危機獨立。0 空、1 車、2 人、3 兩者都有。
+const decor=shuffle([0,1,2,3,0,1,2,3,0])
+const carsAtCorners=shuffle([1,3,Math.random()<.5?1:3])
 let at=21
 const route=order.map(kind=>{
+ const start=at
  at+=Math.random()<.5?144:192
- return {kind,at,delay:random(1.34,1.49),brakeAt:random(58,83),sideSpeed:random(1,1.4),runSpeed:random(2.5,2.85)}
+ const mix=kind===1?carsAtCorners.pop():decor.pop()
+ const from=kind===2?runners.pop():side()
+ const corner=kind===2&&nearCorner.pop()
+ return {kind,start,at,mix,from,corner,offset:corner?17:random(39,at-start-70),
+  delay:random(1.34,1.49),brakeAt:random(58,83),sideSpeed:random(1,1.4),
+  runSpeed:from===1?random(2.5,2.85):random(4.9,5.6)}
 })
 let world,lead,lamps,active=null,running=false,context,muted=false
 let leadAt=18,leadSpeed=0,brakeUntil=0,nextRing=random(6,20)
@@ -83,10 +97,7 @@ function cruiseStep(p,dt){
  meters+=(before+speed)*dt/2
  p.distance=meters;p.v=speed
  world.updateCrossings(p)
- const r=records.at(-1)
- if(r&&r.pedalAt!=null&&!r.hit&&!r.paused&&r.stop==null&&before>0&&speed===0){
-  r.stop=meters-r.pedalAt
- }
+
 }
 function makeCar(i){
  const body=world.cars[i].body.clone()
@@ -95,8 +106,9 @@ function makeCar(i){
 }
 function walker(){
  const {batch}=world
+ const shirt=[0xffac16,0x1e91da,0xe04c65,0x20a87c,0x8152cf][Math.floor(Math.random()*5)]
  const person=batch(add=>{
-  add(0,1,0,.54,.72,.34,0xffac16)
+  add(0,1,0,.54,.72,.34,shirt)
   add(0,1.55,0,.4,.42,.38,0xffbb87)
   add(0,1.78,0,.46,.17,.44,0x472b24)
   add(0,1.69,-.2,.44,.06,.28,0x472b24)
@@ -108,13 +120,33 @@ function walker(){
    add(0,-.63,-.05,.22,.14,.36,0x172236)
   })
   const arm=batch(add=>{
-   add(0,-.23,0,.16,.48,.2,0xff9812)
+   add(0,-.23,0,.16,.48,.2,shirt)
    add(0,-.55,0,.15,.2,.16,0xffbb87)
   })
   leg.position.set(.14*s,.7,0);arm.position.set(.34*s,1.3,0)
   person.add(leg,arm);limbs.push({s,leg,arm})
  }
  return {person,limbs}
+}
+const bystanders=[]
+function addWalker(x,center,span){
+ const w={...walker(),x,center,span,phase:random(0,Math.PI*2),pace:random(.95,1.55)}
+ w.person.visible=false;bystanders.push(w)
+}
+function sidewalks(p){
+ for(const w of bystanders){
+  const d=w.center-p.distance
+  w.person.visible=Math.abs(d)<125
+  if(!w.person.visible)continue
+  const angle=w.phase+p.time*w.pace/w.span
+  const stride=Math.cos(angle)
+  w.person.position.set(w.x,.11,-d-w.span*Math.sin(angle))
+  w.person.rotation.y=stride>0?0:Math.PI
+  for(const {s,arm,leg} of w.limbs){
+   leg.rotation.x=s*Math.sin(p.time*6+w.phase)*.46*stride
+   arm.rotation.x=-leg.rotation.x
+  }
+ }
 }
 function init(){
  lead=makeCar(2)
@@ -141,6 +173,14 @@ function init(){
  lead.add(lamps);lamps.visible=false
  progress()
  route.forEach((q,i)=>{
+  // 兩側都有一般行人，走動範圍留在人行道上。
+  for(const dir of [-1,1]){
+   for(let pos=q.start+random(32,51);pos<q.at-30;pos+=random(34,59)){
+    if(dir!==q.from||q.kind!==2||Math.abs(q.at-q.offset-pos)>16)
+     addWalker(dir*random(8.38,8.96),pos,random(5,9))
+   }
+  }
+  if(q.mix&2)addWalker((q.corner?-q.from:side())*8.88,q.at-16,2.4)
   Object.assign(q,walker())
   q.car=makeCar(i+3);q.car.rotation.y=Math.PI/2
   q.person.visible=q.car.visible=false
@@ -187,8 +227,7 @@ $('sound').onclick=()=>{
 }
 function onset(q,p){
  q.started=p.time
- const r={kind:q.kind,speed:Math.round(p.v*3.6),time:p.time,stamp:performance.now(),
-  brake:null,pre:held.size>0,origin:p.distance,stop:null,pedalAt:null,hit:false,paused:false}
+ const r={time:p.time,stamp:performance.now(),brake:null,pre:held.size>0,hit:false,paused:false}
  q.record=r;records.push(r);active=r
 }
 function contact(q,p){
@@ -216,42 +255,46 @@ function traffic(q,p,dt){
 
  if(q.record&&p.time-q.started>=4)complete(q.record)
  if(q.cleared||d>290||d< -160){q.person.visible=q.car.visible=false;return}
- // 每處都有相同的日常活動。車子駛近停止線，行人沿人行道走向街角。
- if(d<105&&q.approach==null)q.approach=p.time
- const age=q.approach==null?0:p.time-q.approach
  const cross=q.kind===1,walk=q.kind===2
- const longitudinal=Math.max(0,p.v*Math.cos(p.yaw))
+ const stride=q.corner?2:6
+ const walkingOffset=q.offset+stride*Math.sin(p.time*q.sideSpeed/stride)
+ const ahead=walk?d-walkingOffset:d
+ if(ahead<120&&q.approach==null)q.approach=p.time
+ const age=q.approach==null?0:p.time-q.approach
+ const lateral=Math.abs(q.from*8.68-p.x)
  const trigger=q.kind===0?q.brakeAt:walk?
-  11.4+Math.max(13,longitudinal*(3.28/q.runSpeed+.27)):
-  Math.max(12,longitudinal*(q.delay+(p.x<3.6 ? .29 : 0)))
+  Math.max(16,p.v*(lateral/q.runSpeed+(q.from===1 ? .27 : .06))):
+  Math.max(15,p.v*q.delay)
  const ready=q.kind!==0||(p.time-leadSince>=1.4&&p.v>2&&leadSpeed>3&&Math.abs(p.x-lead.position.x)<=1.82&&leadAt-p.distance>5)
  // 尚未起步便通過觸發點時，保留測驗到下一處。
- if(q.kind>=0&&q.started==null&&d<14){
+ if(q.kind>=0&&q.started==null&&ahead<14){
   const later={...q,at:route.at(-1).at+192,approach:null,car:makeCar(4),...walker()}
+  later.car.rotation.y=Math.PI/2
   later.car.visible=later.person.visible=false
   route.push(later);q.kind=-1;layout()
   return
  }
- if(q.kind>=0&&q.started==null&&d<=Math.max(15,trigger)&&age>1.1&&ready&&!active){
+ if(q.kind>=0&&q.started==null&&ahead<=Math.max(15,trigger)&&age>1.1&&ready&&!active){
   onset(q,p)
   if(q.kind===0){brakeUntil=p.time+3.2;brakeEvent=q}
   q.departure=15.7+Math.max(0,1-age/2.2)**2*10
-  q.walkAt=15.2+Math.max(0,6-age*q.sideSpeed)
+  q.walkAt=walkingOffset
  }
  const t=q.started==null?0:p.time-q.started
  const moving=cross&&q.started!=null
  // 從等候位置加速至 43 km/h，位移和起點連續。
  const travel=t<1.2?5*t*t:7.2+(t-1.2)*12
  const x=moving?q.departure-travel:15.7+Math.max(0,1-age/2.2)**2*10
- q.car.visible=x> -110
+ q.car.visible=!!(q.mix&1)&&x> -110
  q.car.position.set(x,0,-d-1.8)
  const run=walk&&q.started!=null
- const z=run?q.walkAt-3*Math.min(t,1.45):15.2+Math.max(0,6-age*q.sideSpeed)
- const px=run?8.68-q.runSpeed*t:8.68
- q.person.visible=px> -9.3
- q.person.position.set(px,0,z-d)
- q.person.rotation.y=run?Math.atan2(q.runSpeed,t<1.45?3:0):0
- const swing=run?Math.sin(t*15)*.84:z>15.2?Math.sin(age*6)*.46:0
+ const z=run?q.walkAt:walkingOffset
+ const px=q.from*(8.68-(run?q.runSpeed*t:0))
+ q.person.visible=walk&&q.from*px> -9.3
+ q.person.position.set(px,run?0:.11,z-d)
+ const gait=Math.cos(p.time*q.sideSpeed/stride)
+ q.person.rotation.y=run?q.from*Math.PI/2:gait>0?Math.PI:0
+ const swing=run?Math.sin(t*15)*.84:Math.sin(p.time*6)*.46*gait
  for(const {s,arm,leg} of q.limbs){leg.rotation.x=s*swing;arm.rotation.x=-s*swing}
  if(moving&&Math.abs(x-p.x)<3.05&&Math.abs(d+1.8)<3.06)contact(q,p)
  if(run&&Math.abs(px-p.x)<1.22&&Math.abs(d-z)<2.4)contact(q,p)
@@ -263,6 +306,7 @@ function tick(dt){
  if(p.time>=nextRing)phone(p.time)
  if(route[first]&&p.distance-route[first].at>310){first++;layout()}
  cruiseStep(p,dt)
+ sidewalks(p)
  for(const q of route){traffic(q,p,dt);if(blocked)return}
  const braking=p.time<brakeUntil
  const gap=leadAt-p.distance
@@ -277,23 +321,16 @@ function tick(dt){
   contact(brakeEvent&&p.time-brakeEvent.started<7?brakeEvent:null,p)
   return
  }
- const last=records.at(-1)
- if(records.length===tests.length&&records.every(r=>r.done)&&
-    !(held.size&&speed>0&&last.pedalAt!=null&&last.stop==null))finish()
+ if(records.length===tests.length&&records.every(r=>r.done))finish()
 }
 function finish(){
  running=false;active=null;silence();world.finish()
  $('sound').hidden=true
- const rows=records.map(r=>{
-  const note=r.paused?'暫停中斷':r.pre?'已在煞車':r.brake===null?'未反應':'已反應'
-  const valid=note==='已反應'
-  const reaction=valid?r.pedalAt-r.origin:null
-  const stopped=valid&&r.stop!=null
-  return [names[r.kind],r.speed,valid?r.brake:'—',valid?reaction.toFixed(1):'—',
-   stopped?r.stop.toFixed(1):'—',stopped?(reaction+r.stop).toFixed(1):'—',note,r.hit?'碰撞':'未碰撞']
- })
- const titles=['事件','時速 km/h','反應 ms','反應距離 m','煞車距離 m','總停車距離 m','反應','結果']
- const times=rows.filter(row=>row[6]==='已反應').map(row=>row[2])
+ const rows=records.map(r=>[
+  r.paused||r.pre||r.brake===null?'—':r.brake,r.hit?'碰撞':'未碰撞'
+ ])
+ const titles=['反應時間（毫秒）','碰撞結果']
+ const times=rows.map(row=>row[0]).filter(Number.isFinite)
  const avg=times.length?Math.round(times.reduce((sum,t)=>sum+t,0)/times.length)+' ms':'無有效樣本'
  const range=times.length?'最快 '+Math.min(...times)+' ms　·　最慢 '+Math.max(...times)+' ms':''
  const card=$('card')
@@ -302,7 +339,7 @@ function finish(){
   '<p>'+range+'</p><p>有效反應 '+times.length+' / '+rows.length+' 次　·　碰撞 '+collisions+' 次</p>'+
   '<div class="scroll"><table><thead><tr>'+titles.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
   rows.map(row=>'<tr>'+row.map(v=>'<td class="'+(v==='碰撞'?'hit':'')+'">'+v+'</td>').join('')+'</tr>').join('')+
-  '</tbody></table></div><p>反應距離從危機開始算到按下煞車，煞車距離從首次按下算到停穩，包含中途放開滑行或回速的路程。兩者相加為總停車距離。未停穩或碰撞造成的停止不計煞停。提前煞車、暫停中斷或未反應不列入平均。數字為本遊戲模擬值。</p>'+
+  '</tbody></table></div><p>依發生順序排列。「—」表示提前煞車、未按煞車或計時中斷，不列入平均。</p>'+
   '<nav><button id="retry">再開一次</button><button id="save">下載 CSV 紀錄</button></nav>'
  $('overlay').hidden=false
  $('retry').onclick=()=>location.reload()
@@ -333,7 +370,7 @@ function input(e){
  if(!active||active.pre||active.brake!==null)return
  const ms=Math.round(performance.now()-active.stamp)
  if(ms>4000)return
- active.brake=ms;active.pedalAt=meters
+ active.brake=ms
 }
 window.addEventListener('message',e=>{
  if(e.source!==$('world').contentWindow||e.origin!==location.origin||e.data!=='driving-ready')return
