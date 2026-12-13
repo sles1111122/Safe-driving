@@ -196,6 +196,50 @@ for(const lane of [-1.5,-.5,.5,1.5]){
   cars.push({body,x:lane*L,dir,start:(i-3)*config.spacing+[26,54,19,46][lane+1.5],cruise:Math.abs(lane)<1?19:13})
  }
 }
+// 雙向共用行穿線，循環利用遠離視野的號誌。
+const bulbGeometry=new T.SphereGeometry(.215,16,12)
+const lampColors=[0xff2539,0xffc400,0x00ff8c]
+function makeCrossing(){
+ const group=batch(add=>{
+  add(0,.023,0,edge*2,.008,4.4,0x454b56)
+  for(let i=-9;i<9;i++)add((i+.5)*.8,.032,0,.43,.008,3.7,0xffffff)
+  for(const s of [-1,1]){
+   add(s*3.65,.024,s*4.8,7,.01,.42,0xffffff)
+   add(s*8.38,3,-s*2.5,.18,6,.18,0x354254)
+   add(s*5.9,5.92,-s*2.5,5.1,.18,.18,0x354254)
+   add(s*3.6,5.5,-s*2.5,1.93,.79,.36,0x131a23)
+   add(s*3.6,5.91,-s*2.5,2,.07,.62,0x283446)
+  }
+ })
+ const lights=lampColors.map((color,i)=>{
+  const material=new T.MeshBasicMaterial({color})
+  for(const s of [-1,1]){
+   const lamp=new T.Mesh(bulbGeometry,material)
+   lamp.position.set(s*(3.6+(i-1)*.59),5.5,-s*2.32)
+   group.add(lamp)
+  }
+  return material
+ })
+ return {group,lights}
+}
+const crossings=Array.from({length:7},makeCrossing)
+function placeCrossing(c,at){
+ c.at=at;c.offset=Math.random()*32;c.phase=-1
+}
+function nextGap(){return 130+Math.random()*120}
+function updateCrossings(p){
+ for(const c of crossings){
+  if(c.at<p.distance-350)placeCrossing(c,Math.max(...crossings.map(o=>o.at))+nextGap())
+  const t=(p.time+c.offset)%32
+  const phase=t<16?2:t<19?1:0
+  if(phase!==c.phase){
+   c.phase=phase
+   c.lights.forEach((m,i)=>m.color.setHex(i===phase?lampColors[i]:0x303941))
+  }
+  c.group.position.z=p.distance-c.at
+  c.group.visible=Math.abs(c.group.position.z)<330
+ }
+}
 const keys=new Set()
 let player,mode,audio,engine,gain,muted=false
 function initSound(){
@@ -221,8 +265,11 @@ function setMode(next){
  panel.showModal()
 }
 function reset(){
- player={x:L*1.5,distance:0,v:0,steer:0,yaw:0,signal:0,blink:0}
+ let at=74+Math.random()*16
+ for(const crossing of crossings){placeCrossing(crossing,at);at+=nextGap()}
+ player={time:0,x:L*1.5,distance:0,v:0,steer:0,yaw:0,signal:0,blink:0}
  for(const c of cars){c.d=c.start;c.v=c.cruise}
+ updateCrossings(player)
  setMode('drive')
 }
 function pause(){if(mode!=='crash')setMode(mode==='drive'?'pause':'drive')}
@@ -257,23 +304,31 @@ function drive(dt){
  const accel=brake?-8.5:gas?4.4:-.55
  p.v=Math.max(0,p.v+(accel-.0021*p.v*p.v)*dt)
  const input=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
- p.steer=T.MathUtils.damp(p.steer,input,6,dt)
- // 連續轉向，放開後車頭漸回道路方向，不吸附到車道中心。
- p.yaw=T.MathUtils.damp(p.yaw,p.steer*.32/(1+p.v*.038),Math.min(4,p.v),dt)
- p.x+=Math.sin(p.yaw)*p.v*dt
- const safeX=clamp(p.x,1.05,edge+.06)
- if(safeX!==p.x){p.x=safeX;p.yaw=0}
+ // 左右鍵調整航向，鬆鍵後保持原角度，須反向操作才能修正。
+ p.time+=dt
+ p.yaw=clamp(p.yaw+input*dt*Math.min(1,p.v/3)*.46/(1+.065*p.v),-.65,.65)
+ p.steer=p.yaw/.65
+ p.x=clamp(p.x+Math.sin(p.yaw)*p.v*dt,-edge-.06,edge+.06)
  const travel=Math.cos(p.yaw)*p.v*dt
  p.distance+=travel
+ updateCrossings(p)
  p.blink+=dt
  if(p.blink>=.78){p.blink-=.78;if(p.signal)tone(850,.08)}
  for(const c of cars){
   let target=c.cruise
-  if(c.dir>0){
-   let gap=Infinity
-   if(c.d<0&&Math.abs(c.x-p.x)<2.2)gap=-c.d
-   for(const other of cars)if(other.x===c.x&&other.d>c.d)gap=Math.min(gap,other.d-c.d)
-   target=Math.min(target,Math.max(0,(gap-7)/1.5))
+  let gap=Infinity
+  if(c.dir>0&&c.d<0&&Math.abs(c.x-p.x)<2.2)gap=-c.d
+  for(const o of cars){
+   const ahead=(o.d-c.d)*c.dir
+   if(o.x===c.x&&ahead>0)gap=Math.min(gap,ahead)
+  }
+  target=Math.min(target,Math.max(0,(gap-7)/1.5))
+  for(const crossing of crossings){
+   const remaining=(crossing.at-p.distance-c.d)*c.dir-7.6
+   if(remaining<=0||crossing.phase===2)continue
+   // 黃燈時，太近而無法安全停車的車輛繼續通過。
+   if(crossing.phase===1&&remaining<c.v*c.v/10)continue
+   target=Math.min(target,Math.sqrt(8*remaining),remaining*2)
   }
   c.v+=clamp(target-c.v,-9*dt,2.6*dt)
   c.d+=c.dir*c.v*dt-travel
