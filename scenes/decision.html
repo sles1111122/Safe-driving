@@ -84,7 +84,8 @@ function tick(dt){
  const p=world.player,q=route[index]
  const d=q.at-p.distance
  // 以車頭離停止線的距離判定，非以攝影機越過路口中心為準。
- const gap=d-13.2-2.15
+ const hw=world.vehicleSize.width/2,hl=world.vehicleSize.length/2
+ const gap=d-13.2-hl
  if(until===Infinity&&p.v>0)until=0
  if(p.time>=until)$('feedback').hidden=true
  if(!q.active&&gap<=Math.max(34,p.v*3.6)){
@@ -117,11 +118,11 @@ function tick(dt){
   }
   // 以步行方向判斷是否已經過車身遠側。安全餘裕是遊戲參數。
   const exited=x*s<=-7.4
-  const behind=(p.x-x)*s-1
+  const behind=(p.x-x)*s-hw
   clear=exited||behind>=3
   if(exited)person.visible=false
   if(gap<=12&&!clear&&!q.entered)q.shouldStop=true
-  if(!exited&&Math.abs(x-p.x)<1.25&&Math.abs(d-10)<2.4)q.error='與行人發生碰撞'
+  if(!exited&&Math.abs(x-p.x)<hw+.35&&Math.abs(d-10)<hl+.25)q.error='與行人發生碰撞'
  }else if(s){
   vehicle.visible=true
   const speed=6
@@ -130,7 +131,7 @@ function tick(dt){
   vehicle.rotation.y=s*Math.PI/2
   clear=(!q.signal&&q.priority)||(p.x-x)*s>4.2
   if(gap<=12&&!clear&&!q.entered&&!q.signal)q.shouldStop=true
-  if(Math.abs(x-p.x)<3.1&&Math.abs(d+s*1.8)<3.1)q.error='與橫向來車發生碰撞'
+  if(Math.abs(x-p.x)<hw+2.15&&Math.abs(d+s*1.8)<hl+.91)q.error='與橫向來車發生碰撞'
  }else clear=true
  if(!q.entered){
   if(gap>=0&&gap<=12&&p.v===0)q.stopped=true
@@ -143,7 +144,7 @@ function tick(dt){
    else if(!q.signal&&(!q.slow||p.v>25/3.6))q.error='無號誌路口未減速慢行'
   }
  }
- if(gap<0&&d>-13&&p.x<1&&!q.error)q.error='車身跨入對向車道'
+ if(gap<0&&d>-13&&p.x<hw&&!q.error)q.error='車身跨入對向車道'
  if(d< -14){
   person.visible=vehicle.visible=false
   $('feedback').className=q.error?'bad':''
@@ -182,5 +183,5 @@ window.addEventListener('message',e=>{
  })
  document.addEventListener('visibilitychange',()=>{if(document.hidden)world.pause()})
 })
-$('world').src='main.html?lesson=1'
+$('world').src='main.html?lesson=1&v=width2'
 </script></html>
