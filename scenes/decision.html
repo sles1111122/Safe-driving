@@ -36,9 +36,9 @@ const topics=['幹支線路權','行人優先','無號誌讓車']
 const route=[
  ['支線道',-1],['行人',1],['同級',1],
  ['幹線道',1],['行人',-1],['同級',-1],
- ['支線道',1],['綠燈行人',1],['同級',1]
+ ['支線道',1],['行人',1],['同級',0]
 ].map(([kind,side],i)=>({
- kind,side,at:117+i*144,topic:i%3,walk:i%3===1,
+ kind,side,signal:i===3||i===7,at:117+i*144,topic:i%3,walk:i%3===1,
  priority:kind==='幹線道'||(kind==='同級'&&side<0),
  elapsed:0,active:false,stopped:false,entered:false,slow:false,error:''
 }))
@@ -74,7 +74,7 @@ function layout(){
   const q=route[index+k-2]
   c.at=q?q.at:1e6;c.offset=0;c.phase=-1
   c.junction=true;c.layout(true);c.road.visible=true;c.simple.visible=false
-  c.signals.visible=q?.kind==='綠燈行人'
+  c.signals.visible=!!q?.signal
   c.labels[0].visible=q?.kind==='幹線道';c.labels[1].visible=q?.kind==='支線道'
  })
  world.updateCrossings(world.player)
@@ -87,14 +87,21 @@ function tick(dt){
  const gap=d-13.2-2.15
  if(until===Infinity&&p.v>0)until=0
  if(p.time>=until)$('feedback').hidden=true
- $('status').innerHTML='<b>路口 '+(index+1)+' / 9</b>　'+(gap>0?Math.ceil(gap)+' m':'通過中')+'<small>'+
- (q.kind==='同級'?'無號誌・同級同車道數・雙方直行':q.kind==='綠燈行人'?'號誌路口':q.walk?'無號誌・行穿線':'無號誌・本車在'+q.kind)+'</small>'
- // 綠燈情境保留通行中的行人，不讓號誌隨自由模式時鐘改變。
- if(q.kind==='綠燈行人')world.crossings[2].offset=32-p.time%32
  if(!q.active&&gap<=Math.max(34,p.v*3.6)){
   q.active=true
   q.duration=Math.max(3,Math.min(5,gap/Math.max(6,p.v)))
  }
+ // 第四處先紅燈放行橫向車，第八處綠燈仍有行人。使用主場景的燈色作為唯一判定依據。
+ const light=world.crossings[2]
+ if(q.signal&&!q.clockStarted){
+  light.offset=(q.walk?0:24)+32-p.time%32
+  world.updateCrossings(p)
+  q.clockStarted=q.active
+ }
+ const phase=light.phase
+ const hint=q.signal?['🔴 紅燈','🟡 黃燈','🟢 綠燈'][phase]:
+  q.kind==='同級'?'無號誌・同級同車道數':q.walk?'無號誌・行穿線':'無號誌・本車在'+q.kind
+ $('status').innerHTML='<b>路口 '+(index+1)+' / 9</b>　'+(gap>0?Math.ceil(gap)+' m':'通過中')+'<small>'+hint+'</small>'
  if(!q.active)return
  q.elapsed+=dt
  const t=q.elapsed
@@ -108,27 +115,32 @@ function tick(dt){
   for(const {s:limbSide,arm,leg} of limbs){
    leg.rotation.x=limbSide*Math.sin(t*7)*.51;arm.rotation.x=-leg.rotation.x
   }
-  clear=x*s<=-7.4
-  if(clear)person.visible=false
-  if(gap<=12&&!clear)q.shouldStop=true
-  if(!clear&&Math.abs(x-p.x)<1.25&&Math.abs(d-10)<2.4)q.error='與行人發生碰撞'
- }else{
+  // 以步行方向判斷是否已經過車身遠側。安全餘裕是遊戲參數。
+  const exited=x*s<=-7.4
+  const behind=(p.x-x)*s-1
+  clear=exited||behind>=3
+  if(exited)person.visible=false
+  if(gap<=12&&!clear&&!q.entered)q.shouldStop=true
+  if(!exited&&Math.abs(x-p.x)<1.25&&Math.abs(d-10)<2.4)q.error='與行人發生碰撞'
+ }else if(s){
   vehicle.visible=true
   const speed=6
-  const x=s*(q.priority?15.8+12*Math.max(0,1-t/q.duration)**2:15.8+(q.duration-1.6-t)*speed)
+  const x=s*(q.signal?27-t*speed:q.priority?15.8+12*Math.max(0,1-t/q.duration)**2:15.8+(q.duration-1.6-t)*speed)
   vehicle.position.set(x,0,z-s*1.8)
   vehicle.rotation.y=s*Math.PI/2
-  clear=q.priority||x*s< -10.5
+  clear=(!q.signal&&q.priority)||(p.x-x)*s>4.2
+  if(gap<=12&&!clear&&!q.entered&&!q.signal)q.shouldStop=true
   if(Math.abs(x-p.x)<3.1&&Math.abs(d+s*1.8)<3.1)q.error='與橫向來車發生碰撞'
- }
+ }else clear=true
  if(!q.entered){
   if(gap>=0&&gap<=12&&p.v===0)q.stopped=true
-  if(gap>=0&&gap<=10&&p.v<5.56)q.slow=true
+  if(gap>=0&&gap<=10&&p.v<=20/3.6)q.slow=true
   if(gap<0){
    q.entered=true
-   if(!clear)q.error=q.walk?'行人尚未通過就越過停止線':q.kind==='同級'?'未讓同級路口右方直行車先行':'未讓幹線道車先行'
-   else if(!q.stopped&&(q.kind==='支線道'||q.shouldStop||(!q.priority&&!q.walk)))q.error='未在停止線前停穩'
-   else if(q.priority&&(!q.slow||p.v>6.95))q.error='有優先權仍應減速觀察'
+   if(q.signal&&phase===0)q.error='紅燈時越過停止線'
+   else if(!clear)q.error=q.walk?'未等行人安全通過車前':q.kind==='同級'?'未讓同級路口右方直行車先行':q.signal?'未等橫向車輛通過':'未讓幹線道車先行'
+   else if(!q.stopped&&(q.kind==='支線道'||q.shouldStop))q.error=q.walk?'行人穿越時未暫停讓行':q.kind==='同級'?'未暫停讓右方直行車先行':'支線車未暫停讓行'
+   else if(!q.signal&&(!q.slow||p.v>25/3.6))q.error='無號誌路口未減速慢行'
   }
  }
  if(gap<0&&d>-13&&p.x<1&&!q.error)q.error='車身跨入對向車道'
@@ -149,7 +161,7 @@ function finish(){
  $('summary').innerHTML='<section><b>第一關　路口決策</b><h1>'+Math.round(hits/9*100)+' 分 · 安全通過 '+hits+' / 9</h1>'+
  topics.map((name,i)=>'<p>'+name+'　'+route.filter(q=>q.topic===i&&!q.error).length+' / 3</p>').join('')+
  route.map((q,i)=>q.error?'<p>第 '+(i+1)+' 處　'+q.error+'</p>':'').join('')+
- '<small>本關以停止線前 12 公尺內停穩為停車判定。有優先權時，最後 10 公尺內須降至時速 20 公里以下，過線不超過 25 公里。這是遊戲評分設定。</small><p><button id="retry">再挑戰一次</button></p></section>'
+ '<small>依《道路交通安全規則》第 93、102、103 條設計。無號誌路口減速，遇應停讓情況須停穩。行人已通過車身並留足安全距離後可從後方通過。遊戲採用 3 公尺側向餘裕、線前 12 公尺內停穩、無號誌線前 10 公尺內降至時速 20 公里以下且過線不超過 25 公里作為評分參數，並非法定固定門檻。</small><p><button id="retry">再挑戰一次</button></p></section>'
  $('retry').onclick=()=>location.reload()
  $('retry').focus()
 }
