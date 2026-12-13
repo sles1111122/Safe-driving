@@ -42,10 +42,10 @@ body:has(#overlay:not([hidden])) #guide{display:none}
 <aside id="guide"><span id="laneHint">請保持在右側車道</span><span>與前車至少相隔 2 條白線，車速越快距離越長</span></aside>
 <footer>↑ 加速　↓ 煞車　← → 自由轉向　Z / X 方向燈　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
-<small>第四關　／　直線跟車　·　9 次情境</small>
+<small>第四關　／　直線跟車　·　3 種情境各 3 次</small>
 <h1>距離與速度感知</h1>
 <p>觀察前車、號誌和兩側後照鏡。從右側車道起步。左右鍵控制方向，鬆鍵後維持車頭朝向，請自行反打修正。</p>
-<p><b>兩聲短鳴｜前車加速</b>　確認前車拉開距離再平順跟上，前車亮煞車燈減速時跟著放慢。<br><b>持續長鳴｜後車逼近</b>　跟著前車換到左側車道，讓後車沿右側通過。待前車回到右側，確認安全後再自行切回。<br><b>前車減速或停紅燈</b>　自行煞車，優先保持安全。</p>
+<p><b>兩聲短鳴｜後車催促加速</b>　確認前車拉開距離再平順跟上，前車亮煞車燈減速時跟著放慢。<br><b>持續長鳴｜後車避讓</b>　跟著前車換到左側車道，讓後車沿右側通過。待前車回到右側，確認安全後再自行切回。<br><b>前車減速或停紅燈</b>　自行煞車，優先保持安全。</p>
 <p>一般道路訓練以 1 秒反應距離加煞車距離估算。長短鳴為遊戲約定，實際道路請依交通規則行駛，勿因鳴笛冒險加速。建議開啟音效。</p>
 <button id="start" disabled>載入駕駛座…</button>
 </section></main>
@@ -57,8 +57,9 @@ const shuffle=list=>{
  }
  return list
 }
-const titles={up:'前車加速',slow:'前車減速',stop:'紅燈停等',pass:'後車超越'}
-const plan=[...shuffle(['up','slow','pass']),...shuffle(['stop','up','pass']),...shuffle(['pass','up','stop'])]
+const titles={slow:'前車減速',pass:'後車避讓',push:'後車催促加速'}
+const plan=Array.from({length:3},()=>shuffle(Object.keys(titles))).flat()
+const redRound=Math.floor(Math.random()*3)
 let audio,muted=false
 function horn(long=false){
  if(!audio||muted)return
@@ -120,7 +121,7 @@ addEventListener('message',e=>{
  const rows=[]
  let lead=27,lv=0,rear=-27,rv=0,passing=false,rolling=false
  let returning=false,shift=0
- let easing=false,rearGap=24
+ let redStop=false,hornSpeed=0,easing=false,rearGap=24
  let ding=0,row,kind,elapsed,delay,started,base,goal,wait,green,station,stable,honked
  const approach=(a,b,step)=>a+Math.sign(b-a)*Math.min(step,Math.abs(b-a))
  function progress(){
@@ -132,13 +133,14 @@ addEventListener('message',e=>{
   progress()
   if(rows.length===9)return report()
   kind=plan[rows.length]
+  redStop=kind==='slow'&&Math.floor(rows.length/3)===redRound
   row={type:titles[kind],events:0,seconds:0,crashes:0,response:'未完成'}
   easing=false
   elapsed=stable=wait=0;delay=1.1+Math.random()*.9;started=green=honked=false
-  base=kind==='slow'?12.5:kind==='up'?8+Math.random():10+Math.random()
+  base=kind==='slow'?12.5:kind==='push'?8+Math.random():10+Math.random()
   returning=false;shift=0
   goal=base;station=Infinity
-  if(kind==='stop'){
+  if(redStop){
    light.at=117+48*Math.ceil((lead+79-117)/48)
    station=light.at-13.2-L/2-.55
   }
@@ -146,8 +148,8 @@ addEventListener('message',e=>{
  function trigger(){
   started=true;elapsed=0
   if(kind==='pass')goal=13.8
-  if(kind==='up')goal=13+Math.random()*.8
-  if(kind==='slow')goal=4+Math.random()*2
+  if(kind==='push')goal=13+Math.random()*.8
+  if(kind==='slow'&&!redStop)goal=4+Math.random()*2
 
  }
  function finishRound(){
@@ -172,7 +174,7 @@ addEventListener('message',e=>{
   overlay.hidden=false
   $('#resume').onclick=()=>{
    p.distance=lead-L-24;p.v=0;p.yaw=p.steer=p.signal=0;p.x=lane;rear=p.distance-26;rv=0
-   if(kind==='up'){started=easing=false;goal=base;elapsed=stable=0;rearGap=24}
+   if(kind==='push'){started=easing=false;goal=base;elapsed=stable=0;rearGap=24}
    passing=returning=false;shift=0;front.x=lane;back.x=lane;honked=false;active=false;recovered=0
    overlay.hidden=true;game.start(tick)
   }
@@ -185,14 +187,14 @@ addEventListener('message',e=>{
   const before=lead-p.distance-L
   if(!started){
    if(p.v>2&&before<48)elapsed+=dt
-   if(kind==='stop'){
+   if(redStop){
     if(station-lead<68)trigger()
    }else if(elapsed>=delay&&Math.abs(lv-base)<.8&&rear<p.distance-15&&!passing&&before<41&&before>0&&onRight)trigger()
   }else elapsed+=dt
   let demand=rolling?goal:0
   // 已超車的車輛可能在同一紅燈排隊，前車須停在隊尾。
   const stopPoint=station-8*passed.filter(a=>a.at<=station&&a.at>lead).length
-  if(started&&kind==='stop'&&!green){
+  if(started&&redStop&&!green){
    demand=Math.min(base,Math.sqrt(2*3.1*Math.max(0,stopPoint-lead)))
    if(stopPoint-lead<.05){
     wait+=dt;demand=0
@@ -200,25 +202,25 @@ addEventListener('message',e=>{
    }
   }
   // 駕駛落後時讓前車緩慢滑行，保持在視野內。
-  if(before>52&&(!started||kind!=='stop'||green))demand=Math.min(demand,3)
+  if(before>52&&(!started||!redStop||green))demand=Math.min(demand,3)
   const was=lv
-  const accelerating=started&&kind==='up'&&!easing
+  const accelerating=started&&kind==='push'&&!easing
   const rate=lv>demand?(easing?1.65:3.8):(accelerating?3.6:2.35)
   lv=approach(lv,demand,rate*dt)
   lead+=lv*dt
-  if(kind==='stop'&&!green&&lead>=stopPoint){lead=stopPoint;lv=0}
+  if(redStop&&!green&&lead>=stopPoint){lead=stopPoint;lv=0}
   const gap=lead-p.distance-L
   front.d=lead-p.distance
   lamps.forEach(m=>m.visible=lv<was||lv<.1)
   if(light.at>0){
-   light.offset=(green||kind!=='stop'?4:23)-p.time
+   light.offset=(green||!redStop?4:23)-p.time
    game.updateCrossings(p)
   }
   const rush=started&&kind==='pass'
-  // 先由前車拉開足以跟上目標車速的距離，再開始短鳴及逼近。
-  const room=gap>=Math.max(required(goal)+3,required(p.v))&&lv>=goal-.3&&onRight
-  const press=rush||(accelerating&&(honked||room))
+  // 後車主動靠近，前車同步讓出空間。短鳴不要求玩家先跟上。
+  const press=rush||accelerating
   if(press&&!honked&&elapsed>.85){
+   hornSpeed=p.v
    horn(rush);honked=true;ding=elapsed
   }
   const hint=rush&&honked?(returning?'確認安全後切回右側':'請換至左側車道禮讓'):'請保持在右側車道'
@@ -254,7 +256,7 @@ addEventListener('message',e=>{
   // 通過後仍沿右側車道前進，下一台後車獨立接續，不必等舊車離開視野。
   let limit=Infinity
   for(const a of passed){
-   const stopAt=kind==='stop'&&!green&&a.at<=station?station:Infinity
+   const stopAt=redStop&&!green&&a.at<=station?station:Infinity
    a.at=Math.min(stopAt,limit,a.at+dt*18)
    limit=a.at-8
    a.car.d=a.at-p.distance
@@ -275,32 +277,38 @@ addEventListener('message',e=>{
   }
   measure(p.v,nearest,dt,row)
   if(!started)return
-  if(kind==='up'){
+  if(kind==='push'&&honked){
+   const since=elapsed-ding
    if(!easing){
-    if(honked&&onRight&&p.v>=goal-1.5&&gap>=required(p.v)&&gap<45)stable+=dt
+    const safe=onRight&&nearest>=required(p.v)&&gap>0
+    if(safe&&p.v>=hornSpeed+1&&p.v>=goal-1.5)stable+=dt
     else stable=0
-    if(stable>=.8&&elapsed-ding>=2.6){
-     easing=true;goal=base;stable=0
+    if((stable>=.6&&since>=2.6)||since>=5){
+     row.response=stable>=.6?'已安全加速':hornSpeed>=goal-1?'已接近車流速度':'未偵測到安全加速'
+     easing=true;goal=base;stable=0;ding=elapsed
     }
    }else{
-    if(lv<=base+.1&&p.v<=base+1.2&&onRight&&gap>=required(p.v)&&gap<46)stable+=dt
+    if(lv<=base+.1&&p.v<=base+1.2&&onRight&&gap>=required(p.v))stable+=dt
     else stable=0
-    if(stable>=.4){row.response='已跟上並減速';return finishRound()}
+    if(stable>=.4||since>=7){
+     if(stable<.4)row.response+='（未跟隨減速）'
+     return finishRound()
+    }
    }
-  }else if(kind==='slow'){
+  }else if(kind==='slow'&&!redStop){
    if(lv<=goal+.1&&p.v<goal+1.5&&gap>=required(p.v))row.response='已減速'
-  }else if(kind==='stop'&&!green&&stopPoint-lead<8&&p.v<.15&&gap<36)row.response='已停等'
+  }else if(redStop&&!green&&stopPoint-lead<8&&p.v<.15&&gap<36)row.response='已停等'
   if(kind==='pass'&&returning&&shift===0&&onRight&&gap>0){
    passed.push({car:back,at:rear})
    back=cars[18+passed.length];back.body.visible=true
    rearGap=24;rear=p.distance-26;rv=p.v;back.d=-26;back.x=lane;passing=false
    return finishRound()
   }
-  if(kind==='stop'&&green&&p.distance>light.at+4){
+  if(redStop&&green&&p.distance>light.at+4){
    if(row.response==='未完成')row.response='未偵測到停等'
    return finishRound()
   }
-  if(kind==='slow'&&elapsed>3.8&&p.v>1&&gap<46&&row.response!=='未完成')return finishRound()
+  if(kind==='slow'&&!redStop&&elapsed>3.8&&p.v>1&&gap<46&&row.response!=='未完成')return finishRound()
  }
  front.x=back.x=p.x=lane;front.d=lead;back.d=rear
  progress()
