@@ -80,7 +80,7 @@ const sun=new T.DirectionalLight(0xffefd2,2.05)
 sun.position.set(-40,70,35);scene.add(sun)
 const mirrors=[-1,1].map(side=>({side,cam:new T.PerspectiveCamera(37,2,.1,320),frame:$(side<0?'#left':'#right')}))
 function resize(){
- const w=innerWidth,h=innerHeight
+ const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5))
  renderer.setSize(w,h)
  front.aspect=w/h
@@ -120,15 +120,17 @@ batch(add=>{
  for(const s of [-1,1]){
   add(s*.10,.008,0,.103,.012,900,0xffbe13)
   add(s*edge,.008,0,.15,.012,900,0xffffff)
-  add(s*(edge+1.6),.05,0,1.25,.12,900,0xbcc6ca)
+
  }
 })
-function block(seed){
+function block(seed,junction=false){
  function random(){seed=seed*16807%2147483647;return seed/2147483647}
  return batch(add=>{
   for(const s of [-1,1]){
    for(let j=0;j<6;j++)add(s*L,.012,-j*8,.14,.014,3.8,0xffffff)
    for(let j=0;j<3;j++){
+    if(junction&&j===1)continue
+    add(s*(edge+1.6),.05,-j*16-5,1.25,.12,16,0xbcc6ca)
     const z=-j*16-5,x=s*(19+random()*9),floors=2+Math.floor(random()*8)
     const base=[0xede2d0,0x98aec1,0xe4b8a1,0xbcd0d6,0xf4f1e4][Math.floor(random()*5)]
     add(x,1.6*floors,z,11,3.2*floors,12,base)
@@ -140,12 +142,13 @@ function block(seed){
      for(const dir of [-1,1])add(x,y,z+dir*6.02,9,1.65,.1,0x62849c)
     }
     for(let k=-1;k<2;k++)add(x-s*5.59,1.6*floors,z+k*3,.15,3.2*floors,.28,base)
-    const tx=s*(10+random()*1.6)
+    const tx=s*(junction?13.8:10+random()*1.6)
     add(tx,1.6,z,.32,3.2,.32,0x775745)
     add(tx,3.4,z,4,5,4,random()>.5?0x46965c:0x79b84d,crown)
     add(tx,0,z,3.7,.09,3,0x609650,crown)
     add(s*12,.44,z,2,.86,15.8,0x4f934e)
    }
+   if(junction)continue
    const x=s*(edge+1.35)
    add(x,3.65,-13,.14,7.3,.14,0x405168)
    add(x-s*1.2,7.3,-13,2.55,.13,.15,0x405168)
@@ -154,6 +157,7 @@ function block(seed){
  })
 }
 const blocks=Array.from({length:14},(_,i)=>block((i+1)*701))
+const corners=blocks.map((_,i)=>block((i+1)*701,true))
 const signs=config.speedLimits.map(({from,kmh})=>{
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256
  const ctx=canvas.getContext('2d')
@@ -199,39 +203,100 @@ for(const lane of [-1.5,-.5,.5,1.5]){
 // 雙向共用行穿線，循環利用遠離視野的號誌。
 const bulbGeometry=new T.SphereGeometry(.215,16,12)
 const lampColors=[0xff2539,0xffc400,0x00ff8c]
+function roadLabel(text,side){
+ const cv=document.createElement('canvas')
+ cv.width=512;cv.height=192
+ const ctx=cv.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,512,192)
+ ctx.fillStyle=text==='支線道'?'#9a3b18':'#006454';ctx.fillRect(8,8,496,176)
+ ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 124px sans-serif'
+ ctx.fillText(text,256,140)
+ const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace
+ const mesh=new T.Mesh(new T.PlaneGeometry(3,1.125),new T.MeshBasicMaterial({map:tex}))
+ mesh.position.set(side*8.62,3.1,side*16)
+ if(side<0)mesh.rotation.y=Math.PI
+ return mesh
+}
 function makeCrossing(){
- const group=batch(add=>{
+ const group=new T.Group()
+ scene.add(group)
+ const simple=batch(add=>{
   add(0,.023,0,edge*2,.008,4.4,0x454b56)
   for(let i=-9;i<9;i++)add((i+.5)*.8,.032,0,.43,.008,3.7,0xffffff)
+  for(const s of [-1,1])add(s*3.65,.024,s*4.8,7,.01,.42,0xffffff)
+ })
+ const road=batch(add=>{
+  add(0,.015,0,360,.02,16.2,0x454b56)
+  add(0,.023,0,16.2,.01,25,0x454b56)
   for(const s of [-1,1]){
-   add(s*3.65,.024,s*4.8,7,.01,.42,0xffffff)
-   add(s*8.38,3,-s*2.5,.18,6,.18,0x354254)
-   add(s*5.9,5.92,-s*2.5,5.1,.18,.18,0x354254)
-   add(s*3.6,5.5,-s*2.5,1.93,.79,.36,0x131a23)
-   add(s*3.6,5.91,-s*2.5,2,.07,.62,0x283446)
+
+   for(const r of [-1,1]){
+    add(s*96,.035,r*.10,167,.01,.1,0xffbe13)
+    add(s*96,.035,r*edge,167,.01,.14,0xffffff)
+    for(let i=0;i<20;i++)add(s*(16+i*8),.035,r*L,3.8,.01,.14,0xffffff)
+   }
+   for(let i=-9;i<9;i++){
+    add((i+.5)*.8,.04,s*10,.43,.01,3.4,0xffffff)
+    add(s*10,.04,(i+.5)*.8,3.4,.01,.43,0xffffff)
+   }
+   add(s*3.65,.035,s*13.2,7,.01,.44,0xffffff)
+   add(s*13.2,.035,-s*3.65,.44,.01,7,0xffffff)
   }
  })
+ const labels=['幹線道','支線道'].map(name=>{
+  const pair=new T.Group()
+  pair.add(batch(add=>{for(const s of [-1,1])add(s*8.62,1.5,s*16,.1,3,.1,0x425464)}))
+  for(const side of [-1,1])pair.add(roadLabel(name,side))
+  road.add(pair);return pair
+ })
+ const signals=new T.Group()
+ function buildSignal(depth){return batch(add=>{
+  for(const s of [-1,1]){
+   add(s*8.38,3,-s*depth,.18,6,.18,0x354254)
+   add(s*5.9,5.92,-s*depth,5.1,.18,.18,0x354254)
+   add(s*3.6,5.5,-s*depth,1.93,.79,.36,0x131a23)
+   add(s*3.6,5.91,-s*depth,2,.07,.62,0x283446)
+  }
+ })}
+ const near=buildSignal(2.5),far=buildSignal(12.5)
+ signals.add(near,far)
  const lights=lampColors.map((color,i)=>{
   const material=new T.MeshBasicMaterial({color})
   for(const s of [-1,1]){
    const lamp=new T.Mesh(bulbGeometry,material)
    lamp.position.set(s*(3.6+(i-1)*.59),5.5,-s*2.32)
-   group.add(lamp)
+   signals.add(lamp);lamp.userData.direction=s
   }
   return material
  })
- return {group,lights}
+ group.add(simple,road,signals)
+ function layout(junction){
+  near.visible=!junction;far.visible=junction
+  for(const obj of signals.children)if(obj.userData.direction)obj.position.z=-obj.userData.direction*(junction?12.32:2.32)
+ }
+ return {group,lights,simple,road,signals,labels,layout}
 }
 const crossings=Array.from({length:7},makeCrossing)
 function placeCrossing(c,at){
+ // 每三處包含有號誌路口、無號誌路口及獨立行穿線。
+ const index=sequence++
+ const kind=(index+firstKind)%3
+ c.junction=kind!==2
+ c.layout(c.junction)
+ c.road.visible=c.junction;c.simple.visible=!c.junction
+ c.signals.visible=kind!==1
+ const minor=Math.floor((index+firstKind)/3)%2===0?kind===1:kind===0
+ c.labels[0].visible=!minor;c.labels[1].visible=minor
  c.at=at;c.offset=Math.random()*32;c.phase=-1
 }
-function nextGap(){return 130+Math.random()*120}
+let sequence,firstKind
+function nextGap(){return 48*(3+Math.floor(Math.random()*3))}
+let lessonTick=null
 function updateCrossings(p){
  for(const c of crossings){
-  if(c.at<p.distance-350)placeCrossing(c,Math.max(...crossings.map(o=>o.at))+nextGap())
+  if(!lessonTick&&c.at<p.distance-350)placeCrossing(c,Math.max(...crossings.map(o=>o.at))+nextGap())
   const t=(p.time+c.offset)%32
-  const phase=t<16?2:t<19?1:0
+  const phase=!c.signals.visible?2:t<16?2:t<19?1:0
   if(phase!==c.phase){
    c.phase=phase
    c.lights.forEach((m,i)=>m.color.setHex(i===phase?lampColors[i]:0x303941))
@@ -265,7 +330,8 @@ function setMode(next){
  panel.showModal()
 }
 function reset(){
- let at=74+Math.random()*16
+ sequence=0;firstKind=Math.floor(Math.random()*2)
+ let at=117
  for(const crossing of crossings){placeCrossing(crossing,at);at+=nextGap()}
  player={time:0,x:L*1.5,distance:0,v:0,steer:0,yaw:0,signal:0,blink:0}
  for(const c of cars){c.d=c.start;c.v=c.cruise}
@@ -314,6 +380,7 @@ function drive(dt){
  updateCrossings(p)
  p.blink+=dt
  if(p.blink>=.78){p.blink-=.78;if(p.signal)tone(850,.08)}
+ if(lessonTick){lessonTick(dt);return}
  for(const c of cars){
   let target=c.cruise
   let gap=Infinity
@@ -324,7 +391,7 @@ function drive(dt){
   }
   target=Math.min(target,Math.max(0,(gap-7)/1.5))
   for(const crossing of crossings){
-   const remaining=(crossing.at-p.distance-c.d)*c.dir-7.6
+   const remaining=(crossing.at-p.distance-c.d)*c.dir-(crossing.junction?16:7.6)
    if(remaining<=0||crossing.phase===2)continue
    // 黃燈時，太近而無法安全停車的車輛繼續通過。
    if(crossing.phase===1&&remaining<c.v*c.v/10)continue
@@ -353,7 +420,12 @@ function draw(){
   engine.frequency.value=37+p.v*3
   gain.gain.setTargetAtTime(muted||mode!=='drive'?0:.025+.04*p.v/(p.v+10),audio.currentTime,.05)
  }
- blocks.forEach((block,i)=>block.position.z=(p.distance-i*48+1008)%672-336)
+ blocks.forEach((block,i)=>{
+  const z=(p.distance-i*48+1008)%672-336
+  const junction=crossings.some(c=>c.junction&&Math.abs(c.at-(p.distance-z+21))<.01)
+  block.position.z=corners[i].position.z=z
+  block.visible=!junction;corners[i].visible=junction
+ })
  for(const {sign,from} of signs){sign.position.z=p.distance-from;sign.visible=Math.abs(sign.position.z)<320}
  for(const c of cars)c.body.position.set(c.x,0,-c.d)
  front.position.set(p.x,1.42,0);front.rotation.set(-.036,-p.yaw,0,'YXZ')
@@ -366,6 +438,25 @@ function draw(){
  }
 }
 reset()
+// 僅在同源關卡嵌入時啟用。關卡提供情境更新函式，主場景保有鏡頭和繪製迴圈。
+
+if(window.parent!==window&&new URLSearchParams(location.search).get('lesson')==='1'){
+ mode='lesson'
+ for(const node of document.querySelectorAll('header,aside,footer'))node.style.display='none'
+ for(const c of cars)c.body.visible=false
+ const down=window.onkeydown
+ window.onkeydown=e=>{
+  if(e.code==='KeyR'){parent.location.reload();return}
+  if(mode!=='finished')down(e)
+ }
+ window.drivingScene={T,scene,front,player,crossings,cars,batch,updateCrossings,
+  start(fn){lessonTick=fn;setMode('drive')},
+  finish(){keys.clear();player.v=0;mode='finished'},
+  clearInput(){keys.clear()},
+  pause(){if(mode==='drive')pause()}
+ }
+ window.parent.postMessage('driving-ready',location.origin)
+}
 let last=performance.now()
 function frame(now){
  let dt=Math.min(.2,(now-last)/1000);last=now
