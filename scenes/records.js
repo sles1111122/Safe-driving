@@ -12,7 +12,7 @@ window.DrivingRecords=(()=>{
   document.body.append(el)
  }
  function read(key){
-  try{return JSON.parse(localStorage.getItem(prefix+key))??memory.get(key)}
+  try{return JSON.parse(localStorage.getItem(prefix+key))??(failed?memory.get(key):null)}
   catch{warning();return memory.get(key)}
  }
  function write(key,value){
@@ -40,6 +40,17 @@ window.DrivingRecords=(()=>{
  function select(id){
   if(!runs().some(r=>r.participant_id===id))return
   write('profile',{participant_id:id,phase:"pre",difficulty:null})
+ }
+ function erase(list,participant=null){
+  const remove=key=>{
+   localStorage.removeItem(prefix+key)
+   memory.delete(key)
+  }
+  for(const r of list)remove('run.'+r.run_id)
+  if(participant){
+   remove('sequence.'+participant)
+   if(profile().participant_id===participant)configure({},true)
+  }
  }
  function runs(){
   const ids=new Set(memory.keys())
@@ -71,17 +82,24 @@ window.DrivingRecords=(()=>{
   const initial=profile()
   function guard(){
    const p=profile()
-   if(p.participant_id!==initial.participant_id||p.phase!==initial.phase||p.difficulty!==initial.difficulty||
+   if((run&&persisted&&!failed&&!read('run.'+run.run_id))||p.participant_id!==initial.participant_id||p.phase!==initial.phase||p.difficulty!==initial.difficulty||
       (run?.run_status!=='completed'&&Assessment.read().selected.some(r=>r?.game===game))){
     location.replace('../')
    }
   }
   addEventListener('pageshow',e=>{if(e.persisted)location.replace('../');else guard()})
   addEventListener('storage',e=>{if(e.key?.startsWith(prefix))guard()})
-  let run,current,clock=null,extras=null,device=null
+  let run,current,persisted=false,clock=null,extras=null,device=null
   guard()
   const held=new Set()
-  function save(){if(run)write('run.'+run.run_id,run)}
+  function save(){
+   if(!run)return
+   const key='run.'+run.run_id
+   // 管理頁已刪除的場次不可在離開遊戲時重新寫入。
+   if(persisted&&!failed&&!read(key))return
+   write(key,run)
+   persisted=true
+  }
   function start(){
    if(run)return
    const person=initial,key='sequence.'+person.participant_id
@@ -170,5 +188,5 @@ window.DrivingRecords=(()=>{
   addEventListener('pageshow',e=>{if(e.persisted&&run?.run_status==='interrupted')location.reload()})
   return {closeWindow,totals(values){Object.assign(run,values)},listen,start,begin,cue,end,finish,save,get current(){return current}}
  }
- return {create,profile,configure,select,runs,download,csv}
+ return {create,profile,configure,select,runs,erase,download,csv}
 })()

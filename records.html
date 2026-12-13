@@ -6,6 +6,9 @@ main{max-width:900px;margin:auto;padding:4vw}section{background:white;border-rad
 button,select{font:inherit;border:1px solid #ddd;border-radius:10px;padding:8px 12px;margin:4px}
 button{background:#454ad5;color:white;cursor:pointer}button:disabled{opacity:.45}code{overflow-wrap:anywhere}
 table{width:100%;white-space:nowrap;text-align:left}td,th{padding:8px;border-bottom:1px solid #dedeee}a{color:#454ad5}
+.danger{color:#a42136;background:#fff4f5;border-color:#efb6be}
+.danger:hover:enabled{background:#ffe0e5}
+#notice{color:#293991}
 </style>
 <form id="gate" style="max-width:380px;margin:10vh auto;padding:22px">
 <a href="./">← 回到訓練平台</a><section><h2>測驗紀錄管理</h2>
@@ -19,10 +22,26 @@ table{width:100%;white-space:nowrap;text-align:left}td,th{padding:8px;border-bot
 <button id="fresh">下一位受測者</button>
 <p>標籤自動儲存，只套用於之後開始的測驗，不改變難度或計分。</p></section>
 <section><button id="mine">匯出目前編號 CSV</button><button id="all">合併匯出全部 CSV</button>
-<div style="overflow:auto"><table><thead><tr><th>開始時間</th><th>編號末六碼</th><th>測驗</th><th>完成事件</th><th>狀態</th><th>明細</th></tr></thead><tbody></tbody></table></div></section></main>
-<script src="scenes/records.js?v=locks1"></script>
+<p>刪除後無法復原，請先匯出 CSV 備份。刪除完成紀錄會重新計算進度。</p>
+<div id="notice" role="status"></div>
+<div style="overflow:auto"><table><thead><tr><th>開始時間</th><th>編號末六碼</th><th>測驗</th><th>完成事件</th><th>狀態</th><th>明細</th><th>操作</th></tr></thead><tbody></tbody></table></div></section>
+<section><strong>刪除目前編號的所有測驗</strong>
+<p id="scope"></p><button id="removePerson" class="danger">刪除整位受測者</button></section></main>
+<script src="scenes/records.js?v=delete1"></script>
 <script>
 const data=DrivingRecords,$=s=>document.querySelector(s)
+function erase(list,description,id=null){
+ if(panel.hidden||!confirm(description+'\n刪除後無法復原，確定要繼續嗎？'))return
+ try{
+  const current=data.runs().filter(r=>id?r.participant_id===id:r.run_id===list[0].run_id)
+  if(JSON.stringify(current)!==JSON.stringify(list))throw Error()
+  data.erase(list,id)
+  $('#notice').textContent='已刪除 '+list.length+' 筆測驗。'+(id?'已建立新的前測編號。':'')
+ }catch{
+  alert('紀錄已變動或無法存取，請核對最新清單。')
+ }
+ render()
+}
 function render(){
  const profile=data.profile(),runs=data.runs(),own=runs.filter(r=>r.participant_id===profile.participant_id)
  const ids=new Set([profile.participant_id,...runs.map(r=>r.participant_id)])
@@ -33,6 +52,10 @@ function render(){
   $('#'+id).disabled=!list.length
   $('#'+id).onclick=()=>data.download(list)
  }
+ const scope='編號 '+profile.participant_id+'，跨所有階段及難度共 '+own.length+' 筆測驗。'
+ $('#scope').textContent=scope
+ $('#removePerson').disabled=!own.length
+ $('#removePerson').onclick=()=>erase(own,'刪除整位受測者？'+scope+'將建立新的前測編號。',profile.participant_id)
  const body=$('tbody');body.replaceChildren()
  for(const r of runs.reverse()){
   const tr=body.insertRow()
@@ -41,6 +64,11 @@ function render(){
    r.events.filter(e=>e.event_status==='completed').length+' / '+r.planned_events,
    ({completed:'完成',interrupted:'中斷',in_progress:'進行中或未結束'})[r.run_status]])tr.insertCell().textContent=v
   const b=document.createElement('button');b.textContent='CSV';b.onclick=()=>data.download([r]);tr.insertCell().append(b)
+  const del=document.createElement('button')
+  del.className='danger';del.textContent='刪除'
+  const phase=({pre:'前測',post:'後測',training:'訓練'})[r.phase]||'階段未設定'
+  del.onclick=()=>erase([r],'刪除單次測驗？編號 '+r.participant_id+'\n'+tr.cells[0].textContent+' · '+phase+' · '+tr.cells[2].textContent+' · 第 '+r.test_order+' 次')
+  tr.insertCell().append(del)
  }
 }
 for(const el of document.querySelectorAll('#phase,#difficulty'))el.onchange=()=>data.configure({phase:$('#phase').value,difficulty:$('#difficulty').value})
