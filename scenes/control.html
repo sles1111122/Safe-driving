@@ -405,18 +405,13 @@ addEventListener('message',e=>{
   steering+=(held-steering)*(1-Math.exp(-dt/(held ? .1 : .055)))
   p.x=p.yaw=0;p.steer=steering
   flow(dt)
-  // 低速時轉彎半徑較小。鬆鍵後靠近道路方向時平順回正，油門、煞車仍由主場景處理。
+  // 低速時轉彎半徑較小。鬆鍵後保持當前航向，油門、煞車仍由主場景處理。
   const ds=p.v*dt
   // 短按沿用第一關的轉向速率，持續按住才逐漸加大轉向幅度。
   const gentle=Math.min(1,p.v/3)*.46/(1+.065*p.v)
   const tight=p.v/(3.25+.065*p.v*p.v)
   const t=Math.min(1,pressTime/.55)
-  let delta=-steering*dt*(gentle+(tight-gentle)*t*t*(3-2*t))
-  // 僅修正車頭方向，不移動車道位置，也不代駕完成大角度轉彎。
-  const correction=Math.round(heading/quarter)*quarter-heading
-  if(!held&&Math.abs(correction)<=25*PI/180){
-   delta=correction*(1-Math.exp(-Math.min(3.8,p.v*.85)*dt))
-  }
+  const delta=-steering*dt*(gentle+(tight-gentle)*t*t*(3-2*t))
   pose.x-=Math.sin(heading+delta/2)*ds
   pose.z-=Math.cos(heading+delta/2)*ds
   heading+=delta

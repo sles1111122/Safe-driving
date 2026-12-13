@@ -399,9 +399,10 @@ function drive(dt){
  const accel=brake?-8.5:gas?4.4:-.55
  p.v=Math.max(0,p.v+(accel-.0021*p.v*p.v)*dt)
  const input=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
- // 左右鍵調整航向，鬆鍵後保持原角度，須反向操作才能修正。
+ // 只有第四關啟用鬆鍵回正，保持自由變換車道。
  p.time+=dt
  p.yaw=clamp(p.yaw+input*dt*Math.min(1,p.v/3)*.46/(1+.065*p.v),-.65,.65)
+ if(p.autoCenter&&!input)p.yaw*=Math.exp(-Math.min(3.8,p.v*.85)*dt)
  p.steer=p.yaw/.65
  p.x=clamp(p.x+Math.sin(p.yaw)*p.v*dt,-edge-.06,edge+.06)
  const travel=Math.cos(p.yaw)*p.v*dt

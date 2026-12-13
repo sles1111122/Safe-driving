@@ -90,6 +90,7 @@ function measure(v,gap,dt,row){
 addEventListener('message',e=>{
  if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data!=='driving-ready')return
  const win=e.source,game=win.drivingScene,{T,player:p,cars,crossings}=game
+ p.autoCenter=true
  const front=cars[16],L=game.vehicleSize.length
  const lane=5.4,inner=1.8
  let back=cars[18]
@@ -330,6 +331,6 @@ addEventListener('message',e=>{
   $('#sound').hidden=false;overlay.hidden=true;next();game.start(tick)
  }
 })
-frame.src='main.html?lesson=1&v=width2'
+frame.src='main.html?lesson=1&v=distanceCenter1'
 </script>
 </html>
