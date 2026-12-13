@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第二關 · 危機瞬間</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#102438;color:#f5fbff;font:16px system-ui,"Microsoft JhengHei",sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+header,footer,#sound{position:fixed;background:#10283eed;border:1px solid #ffffff42;border-radius:15px;padding:11px 17px;box-shadow:0 4px 14px #1233}
+header,#sound{top:2.5vh}header{left:2vw;font-weight:bold}#sound{right:2vw}
+footer{bottom:2vh;left:50%;transform:translateX(-50%);width:max-content;font-size:14px;max-width:95%;text-align:center;pointer-events:none}
+b,small{color:#70ebce;font-weight:700}
+main{position:fixed;inset:0;overflow:auto;background:#081e3580;backdrop-filter:blur(5px);display:grid;place-items:center;padding:20px}
+[hidden]{display:none!important}
+section{width:min(100%,580px);padding:clamp(20px,4vw,40px);background:linear-gradient(135deg,#183854,#0e2137);border:1px solid #ffffff40;border-radius:25px;box-shadow:0 24px 70px #06192966}
+section.report{width:min(100%,900px)}
+h1{margin:8px 0;font-size:clamp(27px,4vw,42px)}
+p{color:#c9daeb;line-height:1.7}
+button{font:inherit;font-weight:bold;border:0;border-radius:12px;padding:13px 20px;background:#60e3c4;color:#102c39;cursor:pointer}
+button:hover{filter:brightness(1.1)}button:disabled{opacity:.6}
+#sound{color:white}
+nav{display:flex;gap:10px;flex-wrap:wrap}
+nav button+button{background:#395775;color:white}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;white-space:nowrap}
+th,td{padding:11px 8px;border-bottom:1px solid #ffffff24}th{color:#92d9e1}
+.scroll{overflow:auto}.hit{color:#ffb293}
+@media(max-width:750px){header{top:16vh;font-size:12px}footer{font-size:11px}section{min-width:0}}
+</style>
+<iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
+<header><b>02</b>　危機瞬間</header><button id="sound" hidden>鈴聲開</button>
+<footer>↑ 加速　↓ 煞車　← → 轉向　P 暫停　R 重來</footer>
+<main id="overlay"><section id="card">
+<small>第二關　／　反應測驗</small>
+<h1>危機瞬間</h1>
+<p>沿右側外車道直行，建議維持時速 40～50 公里。留意路況，遇到危險請自行減速或安全避讓。</p>
+<p>途中可能有手機鈴聲，不用接聽。系統會記錄你首次按下煞車及轉向的時間，結束後可下載紀錄。</p>
+<button id="start" disabled>載入駕駛環境中…</button>
+</section></main>
+<script>
+const $=id=>document.getElementById(id)
+const random=(a,b)=>a+Math.random()*(b-a)
+const names=['前車突然煞車','路口車輛衝出','行人突然衝出']
+const order=[0,0,1,1,2,2,-1,-1]
+for(let i=order.length-1;i>0;i--){
+ const j=Math.floor(Math.random()*(i+1))
+ ;[order[i],order[j]]=[order[j],order[i]]
+}
+let at=21
+const route=order.map(kind=>{
+ at+=Math.random()<.5?144:192
+ return {kind,at,delay:random(1.85,2.45),brakeAt:random(58,83),sideSpeed:random(1,1.4),runSpeed:random(4.3,4.9)}
+})
+let world,lead,lamps,active=null,running=false,context,muted=false
+let leadAt=24,leadSpeed=0,brakeUntil=0,nextRing=random(6,20),ringUntil=-1
+const records=[],held=new Set(),tones=new Set()
+function makeCar(i){
+ const body=world.cars[i].body.clone()
+ body.visible=true;body.rotation.y=0;world.scene.add(body)
+ return body
+}
+function walker(){
+ const {batch}=world
+ const person=batch(add=>{
+  add(0,1,0,.54,.72,.34,0xffac16)
+  add(0,1.55,0,.4,.42,.38,0xffbb87)
+  add(0,1.78,0,.46,.17,.44,0x472b24)
+  add(0,1.69,-.2,.44,.06,.28,0x472b24)
+ })
+ const limbs=[]
+ for(const s of [-1,1]){
+  const leg=batch(add=>{
+   add(0,-.33,0,.19,.6,.23,0x214069)
+   add(0,-.63,-.05,.22,.14,.36,0x172236)
+  })
+  const arm=batch(add=>{
+   add(0,-.23,0,.16,.48,.2,0xff9812)
+   add(0,-.55,0,.15,.2,.16,0xffbb87)
+  })
+  leg.position.set(.14*s,.7,0);arm.position.set(.34*s,1.3,0)
+  person.add(leg,arm);limbs.push({s,leg,arm})
+ }
+ return {person,limbs}
+}
+function init(){
+ lead=makeCar(2)
+ const {T}=world
+ lamps=new T.Group()
+ const red=new T.MeshBasicMaterial({color:0xff1600})
+ for(const x of [-.61,0,.61]){
+  const lamp=new T.Mesh(new T.BoxGeometry(x?.48:.54,x?.22:.09,.04),red)
+  lamp.position.set(x,x?.83:1.41,x?2.20:1.48);lamps.add(lamp)
+ }
+ lead.add(lamps);lamps.visible=false
+ route.forEach((q,i)=>{
+  Object.assign(q,walker())
+  q.car=makeCar(i+3);q.car.rotation.y=Math.PI/2
+  q.person.visible=q.car.visible=false
+ })
+ for(const c of world.crossings){
+  c.junction=true;c.layout(true);c.road.visible=true;c.simple.visible=false
+  c.signals.visible=false;c.labels[0].visible=true;c.labels[1].visible=false
+ }
+ layout()
+ lead.position.set(5.4,0,-leadAt)
+ $('start').disabled=false;$('start').textContent='開始駕駛　→'
+}
+let first=0
+function layout(){
+ world.crossings.forEach((c,k)=>c.at=route[first+k]?.at??1e6)
+ world.updateCrossings(world.player)
+}
+// 鈴聲只依駕駛時間排程，和路口、危機抽籤無關。
+function silence(){
+ for(const osc of tones)osc.stop()
+ tones.clear();ringUntil=-1
+}
+function phone(time){
+ nextRing=time+random(17,35)
+ if(!context||muted||context.state!=='running')return
+ ringUntil=time+2.15
+ const now=context.currentTime
+ for(let i=0;i<12;i++){
+  const osc=context.createOscillator(),gain=context.createGain()
+  const a=now+Math.floor(i/4)*.8+(i%4)*.14
+  osc.frequency.value=[659,880,988,880][i%4]
+  gain.gain.setValueAtTime(0,a);gain.gain.linearRampToValueAtTime(.085,a+.01)
+  gain.gain.exponentialRampToValueAtTime(.0001,a+.13)
+  osc.connect(gain).connect(context.destination);osc.start(a);osc.stop(a+.14)
+  tones.add(osc);osc.onended=()=>tones.delete(osc)
+ }
+}
+$('sound').onclick=()=>{
+ muted=!muted
+ if(muted)silence()
+ else context?.resume()
+ $('sound').textContent=muted?'鈴聲關':'鈴聲開'
+ $('sound').blur()
+}
+function onset(q,p){
+ q.started=p.time
+ const r={kind:q.kind,speed:Math.round(p.v*3.6),time:p.time,stamp:performance.now(),
+  brake:null,steer:null,pre:held.has('ArrowDown'),ring:p.time<ringUntil,hit:false,paused:false}
+ q.record=r;records.push(r);active=r
+}
+function contact(q,p){
+ if(q.record)q.record.hit=true
+ if(active===q.record)active=null
+ p.v=0
+}
+function traffic(q,p,dt){
+ const d=q.at-p.distance
+ if(d>290||d< -160){q.person.visible=q.car.visible=false;return}
+ // 每處都有相同的日常活動。車子駛近停止線，行人沿人行道走向街角。
+ if(d<105&&q.approach==null)q.approach=p.time
+ const age=q.approach==null?0:p.time-q.approach
+ const cross=q.kind===1,walk=q.kind===2
+ const longitudinal=Math.max(0,p.v*Math.cos(p.yaw))
+ const trigger=q.kind===0?q.brakeAt:Math.max(19,longitudinal*(walk?14/q.runSpeed:q.delay))+(walk?10:0)
+ if(q.kind>=0&&q.started==null&&d<=trigger&&age>1.1){
+  onset(q,p)
+  if(q.kind===0)brakeUntil=p.time+2.7
+  q.departure=15.7+Math.max(0,1-age/2.2)**2*10
+  q.walkAt=10+Math.max(0,5-age*q.sideSpeed)
+ }
+ const t=q.started==null?0:p.time-q.started
+ const moving=cross&&q.started!=null
+ // 從等候位置加速至 36 km/h，位移和起點連續。
+ const travel=t<2?2.5*t*t:10+(t-2)*10
+ const x=moving?q.departure-travel:15.7+Math.max(0,1-age/2.2)**2*10
+ q.car.visible=x> -110
+ q.car.position.set(x,0,-d-1.8)
+ const run=walk&&q.started!=null
+ const z=run?q.walkAt:10+Math.max(0,5-age*q.sideSpeed)
+ const px=run?-8.68+q.runSpeed*t:-8.68
+ q.person.visible=px<9.3
+ q.person.position.set(px,0,z-d)
+ q.person.rotation.y=run?-Math.PI/2:0
+ const swing=run?Math.sin(t*13)*.84:z>10?Math.sin(age*6)*.46:0
+ for(const {s,arm,leg} of q.limbs){leg.rotation.x=s*swing;arm.rotation.x=-s*swing}
+ if(moving&&Math.abs(x-p.x)<3.05&&Math.abs(d+1.8)<3.06)contact(q,p)
+ if(run&&Math.abs(px-p.x)<1.22&&Math.abs(d-z)<2.4)contact(q,p)
+ if(active&&active===q.record&&(t>=4||(walk&&d<z-2)||(cross&&d< -4)))active=null
+}
+function tick(dt){
+ const p=world.player
+ if(p.time>=nextRing)phone(p.time)
+ if(route[first]&&p.distance-route[first].at>310){first++;layout()}
+ for(const q of route)traffic(q,p,dt)
+ // 同一輛前車從起點就存在。一般巡航時調整車距，緊急時改以固定減速度煞停。
+ const braking=p.time<brakeUntil
+ lamps.visible=braking
+ const gap=leadAt-p.distance
+ const desired=Math.max(0,p.v*Math.cos(p.yaw)+(24-gap)*.58)
+ leadSpeed=braking?Math.max(0,leadSpeed-9*dt):Math.max(0,leadSpeed+Math.max(-5*dt,Math.min(4.8*dt,desired-leadSpeed)))
+ leadAt+=leadSpeed*dt
+ lead.position.z=p.distance-leadAt
+ if(leadAt-p.distance<4.3&&leadAt>=p.distance&&Math.abs(p.x-5.4)<1.81){
+  const q=route.find(q=>q.kind===0&&q.started!=null&&p.time-q.started<7)
+  if(q)contact(q,p)
+  p.v=Math.min(p.v,leadSpeed);p.distance=leadAt-4.3
+ }
+ if(p.distance>route.at(-1).at+42)finish()
+}
+function finish(){
+ running=false;active=null;silence();world.finish()
+ $('sound').hidden=true
+ const rows=records.map(r=>{
+  const times=[r.brake,r.steer].filter(v=>v!==null)
+  const first=times.length?Math.min(...times):null
+  const note=r.paused?'暫停中斷':r.pre?'已在煞車':first===null?'未反應':'已反應'
+  return [names[r.kind],r.speed,r.ring?'有':'無',first??'—',r.brake??'—',r.steer??'—',note,r.hit?'碰撞':'未碰撞']
+ })
+ const titles=['事件','時速 km/h','當下鈴聲','首次 ms','煞車 ms','轉向 ms','反應','結果']
+ const valid=rows.filter(row=>row[6]==='已反應')
+ const avg=valid.length?Math.round(valid.reduce((sum,row)=>sum+row[3],0)/valid.length)+' ms':'無有效樣本'
+ const card=$('card')
+ card.className='report'
+ card.innerHTML='<small>第二關　／　駕駛紀錄</small><h1>平均首次反應　'+avg+'</h1>'+
+  '<p>有效反應 '+valid.length+' / '+rows.length+' 次　·　碰撞 '+records.filter(r=>r.hit).length+' 次</p>'+
+  '<div class="scroll"><table><thead><tr>'+titles.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+  rows.map(row=>'<tr>'+row.map(v=>'<td class="'+(v==='碰撞'?'hit':'')+'">'+v+'</td>').join('')+'</tr>').join('')+
+  '</tbody></table></div><p>從危險動作開始計時，記錄第一次新按下煞車或方向鍵。事件通過、碰撞或滿 4 秒即停止計時。事先煞車、暫停中斷及未反應不列入平均。轉向只代表操作，不代表成功避險。</p>'+
+  '<nav><button id="retry">再開一次</button><button id="save">下載 CSV 紀錄</button></nav>'
+ $('overlay').hidden=false
+ $('retry').onclick=()=>location.reload()
+ $('save').onclick=()=>{
+  const csv=[titles,...rows].map(row=>row.join(',')).join('\r\n')
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}))
+  const a=document.createElement('a');a.href=url;a.download='危機瞬間-'+Date.now()+'.csv';a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),3000)
+ }
+}
+function interrupted(){
+ if(active)active.paused=true
+ active=null;held.clear();silence()
+}
+function input(e){
+ if(!running||e.repeat)return
+ const key=e.code
+ if(key==='KeyP'||key==='Escape'){interrupted();return}
+ if(e.type==='keyup'){held.delete(key);return}
+ if(held.has(key))return
+ held.add(key)
+ if(!active)return
+ const ms=Math.round(performance.now()-active.stamp)
+ if(ms>4000)return
+ if(key==='ArrowDown'&&active.brake===null)active.brake=ms
+ if((key==='ArrowLeft'||key==='ArrowRight')&&active.steer===null)active.steer=ms
+}
+window.addEventListener('message',e=>{
+ if(e.source!==$('world').contentWindow||e.origin!==location.origin||e.data!=='driving-ready')return
+ const win=e.source
+ world=win.drivingScene
+ init()
+ for(const event of ['keydown','keyup']){
+  win.addEventListener(event,input,true)
+  window.addEventListener(event,key=>{
+   if(!running||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyP','KeyR','KeyZ','KeyX','Escape'].includes(key.code))return
+   key.preventDefault()
+   win.dispatchEvent(new win.KeyboardEvent(event,{code:key.code,repeat:key.repeat}))
+  })
+ }
+ window.addEventListener('blur',()=>{if(running&&document.activeElement!==$("world")){interrupted();world.pause()}})
+ $('start').onclick=()=>{
+  if(window.AudioContext){context=new AudioContext();context.resume()}
+  $('overlay').hidden=true;$('sound').hidden=false
+  running=true;world.start(tick)
+ }
+})
+$('world').src='main.html?lesson=1&v=width2'
+</script></html>
