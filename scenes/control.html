@@ -12,6 +12,7 @@ i{background:#ffffff44;flex:1;height:6px;border-radius:8px}i.done{background:#74
 aside,footer{left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:90vw}
 footer{bottom:2vh;font:500 clamp(11px,1.2vw,16px)/1.5 system-ui;padding:9px 16px;text-wrap:balance}
 footer span{display:inline-block;margin:0 .55em}
+#rule{display:inline-block;margin-left:1em;padding-left:1em;border-left:1px solid #ffffff55;color:#ffe18b;font-size:.9em}
 aside{top:15%;font-size:1.05em}
 dialog{color:white;text-align:center;pointer-events:auto;padding:32px}dialog::backdrop{background:#10273e88}
 button{font:inherit;background:#74efda;border:none;padding:10px 24px;border-radius:12px;color:#103047;cursor:pointer}
@@ -24,11 +25,11 @@ th{color:#74efda}#result p{font-size:.87em;color:#c5d7e8}
 </style>
 <iframe id="world" title="駕駛座"></iframe>
 <section>第三關　<b>精準駕駛挑戰</b>　<span id="score"></span><nav></nav></section>
-<aside><b id="task"></b></aside>
+<aside><b id="task"></b><span id="rule">請保持右側行駛</span></aside>
 <footer><span>↑ 加速</span><span>↓ 煞車</span><span>← → 轉向</span><span>Z / X 左右方向燈</span><span>P 暫停</span><span>R 重來</span></footer>
 
 <dialog id="crash"><b>發生碰撞</b><p>繼續後將回到碰撞前，保留已完成的任務。</p><button id="resume">繼續</button></dialog>
-<dialog id="result"><b>第三關完成</b><h2>精準駕駛挑戰 9 / 9</h2><table id="report"></table><p>最小淨距為兩車車身間距。行進中打燈則計算至開始轉向的時間，未打燈以 — 表示。</p><button id="download">下載 CSV</button><button onclick="location.reload()">再練一次</button></dialog>
+<dialog id="result"><b>第三關完成</b><h2>精準駕駛挑戰 6 / 6</h2><table id="report"></table><p>最小淨距為兩車車身間距。行進中打燈則計算至開始轉向的時間，未打燈以 — 表示。</p><button id="download">下載 CSV</button><button onclick="location.reload()">再練一次</button></dialog>
 <script>
 const $=s=>document.querySelector(s), frame=$('#world')
 addEventListener('message',e=>{
@@ -41,28 +42,28 @@ addEventListener('message',e=>{
  }
  const root=new T.Group()
  scene.add(root)
- const S=240, PI=Math.PI, inner=1.8, outer=5.4
+ const S=360, PI=Math.PI, inner=1.8, outer=5.4
  const crown=new T.DodecahedronGeometry(.5)
  const tile=batch(add=>{
-  add(120,-.18,120,S,.3,S,0x77ac82)
+  add(S/2,-.18,S/2,S,.3,S,0x77ac82)
   for(let axis=0;axis<2;axis++){
    function box(x,y,z,w,h,d,c,g){
     if(axis)add(z,y,x,d,h,w,c,g)
     else add(x,y,z,w,h,d,c,g)
    }
-   box(0,-.05+axis*.003,120,15,.1,S,0x495467)
+   box(0,-.05+axis*.003,S/2,15,.1,S,0x495467)
    for(const side of [-1,1]){
-    box(side*.13,.017,120,.11,.02,218,0xffc642)
-    box(side*7.25,.017,120,.16,.02,218,0xfafafa)
-    box(side*8.7,.06,120,2.4,.14,222,0xdce0dc)
-    for(let z=15;z<230;z+=10)box(side*3.6,.017,z,.14,.02,4,0xffffff)
+    box(side*.13,.017,S/2,.11,.02,S-22,0xffc642)
+    box(side*7.25,.017,S/2,.16,.02,S-22,0xfafafa)
+    box(side*8.7,.06,S/2,2.4,.14,S-18,0xdce0dc)
+    for(let z=15;z<S-10;z+=10)box(side*3.6,.017,z,.14,.02,4,0xffffff)
     for(let j=0;j<9;j++)box(side*(.5+j*.79),.02,9.3,.46,.02,2.8,0xffffff)
-    for(let j=0;j<14;j++){
+    for(let j=0;(j+1)*16<=S-14;j++){
      const z=16+j*16
      box(side*10,1.45,z,.34,2.9,.34,0x775546)
      box(side*10,3.65,z,3.4,4,3.4,j%2?0x32866c:0x52a567,crown)
     }
-    for(let j=0;j<9;j++){
+    for(let j=0;(j+1)*24<=S-20;j++){
      const z=24+j*24,h=8+(j*7+axis*3)%17
      box(side*22,h/2,z,16,h,18,[0xe6d5be,0xb8cada,0xf2e8d6][j%3])
      for(let y=3;y<h;y+=3)box(side*13.94,y,z,.14,1.35,15,0x577894)
@@ -84,14 +85,15 @@ addEventListener('message',e=>{
  let x=0,z=S,d=0,pose=point(x,z,d,30,outer),heading=0
  let count=0,entry=null,target=null,held=0
  const names=['變換車道超車','路口左轉','路口迴轉']
+ const goal=names.length*2
  const traffic=[]
  for(let dir=0;dir<4;dir++)for(let road=-1;road<=1;road++)for(const lane of [inner,outer]){
-  const total=lane===inner?8:4
+  const total=lane===inner?12:6
   for(let j=0;j<total;j++){
    const body=cars[(traffic.length*5+dir)%cars.length].body.clone()
    root.add(body);body.visible=true;body.rotation.y=dir*PI/2
    const offset=lane===inner?5+(j?Math.random()*44-22:0):60+(j?Math.random()*92-46:0)
-   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*720/total+offset+dir*11,lane)
+   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*3*S/total+offset+dir*11,lane)
    traffic.push({...a,dir,lane,body,speed:lane===outer?6+Math.random()*3:10+Math.random()*5})
   }
  }
@@ -112,7 +114,7 @@ addEventListener('message',e=>{
  const marker=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(badge),fog:false,depthWrite:false}))
  root.add(marker)
  function designate(){
-  if(target||count>=9||count%3)return
+  if(target||count>=goal||count%3)return
   let car=ahead(outer)
   if(!car||along(car)>48){
    // 僅調用遠處的車，避免把近處車流移走。
@@ -136,9 +138,9 @@ addEventListener('message',e=>{
   marker.position.set(car.x,1.85+width*.1875,car.z)
  }
  function progress(){
-  $('#score').textContent=count+' / 9'
-  $('nav').innerHTML=Array.from({length:9},(_,i)=>'<i class="'+(i<count?'done':i===count?'now':'')+'"></i>').join('')
-  $('#task').textContent=count<9?'第 '+(1+Math.floor(count/3))+' 輪　'+names[count%3]:'挑戰完成'
+  $('#score').textContent=count+' / '+goal
+  $('nav').innerHTML=Array.from({length:goal},(_,i)=>'<i class="'+(i<count?'done':i===count?'now':'')+'"></i>').join('')
+  $('#task').textContent=count<goal?'第 '+(1+Math.floor(count/3))+' 輪　'+names[count%3]:'挑戰完成'
  }
  const rows=[],history=[],crash=$('#crash')
  let lamp=0,litAt=null,departed=null,wasStopped=true,attempt=null
@@ -196,7 +198,7 @@ addEventListener('message',e=>{
   const timing=actions.map((a,i)=>labels[i]+' '+(a?.used?(a.start?'起步 ':'轉向 ')+a.delay.toFixed(2)+' 秒':'—')).join('　')
   rows.push([count+1,names[count%3],Number.isFinite(attempt.min)?attempt.min.toFixed(2):'—',signals,timing])
   count++;target=null;attempt=null;history.length=0;p.signal=lamp=0;departed=litAt=null;progress()
-  if(count===9){game.finish();showResults()}
+  if(count===goal){game.finish();showResults()}
  }
  // 固定間隔保存同一時間點的交通、燈號、車輛及未完成紀錄。
  function remember(){
@@ -222,7 +224,7 @@ addEventListener('message',e=>{
  const direction=k=>k.code==='ArrowLeft'?-1:k.code==='ArrowRight'?1:0
  function release(){held=0}
  win.onkeydown=k=>{
-  if(crash.open||count===9)return
+  if(crash.open||count===goal)return
   if(direction(k)){
    k.preventDefault()
    if(!k.repeat&&!win.document.querySelector('dialog').open){
@@ -237,7 +239,7 @@ addEventListener('message',e=>{
  win.addEventListener('blur',release)
  addEventListener('blur',()=>{release();game.clearInput()})
  for(const type of ['keydown','keyup'])addEventListener(type,k=>{
-  if(count===9||crash.open)return
+  if(count===goal||crash.open)return
   if(k.code.startsWith('Arrow'))k.preventDefault()
   win.dispatchEvent(new win.KeyboardEvent(type,{code:k.code,repeat:k.repeat}))
  })
@@ -400,7 +402,7 @@ addEventListener('message',e=>{
    game.finish();release();render();crash.showModal();return
   }
   observe();assess();designate();showTarget();render()
-  if(count<9)remember()
+  if(count<goal)remember()
  }
  progress();game.start(tick);tick(0)
 })
