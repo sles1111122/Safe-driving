@@ -72,17 +72,17 @@ addEventListener('message',e=>{
  function point(x,z,d,s,l){return {x:x+dx[d]*s-dz[d]*l,z:z+dz[d]*s+dx[d]*l}}
  const mod=(n,m)=>((n%m)+m)%m
  const wrap=n=>mod(n+1.5*S,3*S)-1.5*S
- let x=0,z=S,d=0,s=30,l=outer,pose=point(x,z,d,s,l),heading=0
- let count=0,move=null,armed=false,target=null,held=0
+ let x=0,z=S,d=0,pose=point(x,z,d,30,outer),heading=0
+ let count=0,entry=null,target=null,held=0
  const names=['變換車道超車','路口左轉','路口迴轉']
  const traffic=[]
  for(let dir=0;dir<4;dir++)for(let road=-1;road<=1;road++)for(const lane of [inner,outer]){
-  for(let j=0;j<6;j++){
+  for(let j=0;j<4;j++){
    const body=cars[(traffic.length*5+dir)%cars.length].body.clone()
    root.add(body);body.visible=true;body.rotation.y=dir*PI/2
-   const offset=lane===outer?60:110
-   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*120+offset+dir*11,lane)
-   traffic.push({...a,dir,lane,body,speed:lane===outer?5.5:11})
+   const offset=(lane===outer?60:110)+(j?Math.random()*92-46:0)
+   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*180+offset+dir*11,lane)
+   traffic.push({...a,dir,lane,body,speed:lane===outer?6+Math.random()*3:10+Math.random()*5})
   }
  }
  const streams=[0,1,2,3].map(dir=>traffic.filter(a=>a.dir===dir))
@@ -90,8 +90,6 @@ addEventListener('message',e=>{
  const lateral=a=>-(a.x-x)*dz[d]+(a.z-z)*dx[d]
  const inLane=lane=>traffic.filter(a=>a.dir===d&&Math.abs(lateral(a)-lane)<.1)
  const ahead=lane=>inLane(lane).filter(a=>along(a)>0).sort((a,b)=>along(a)-along(b))[0]
- function clear(lane){return !inLane(lane).some(a=>along(a)>-16&&along(a)<15)}
-
  function progress(){
   $('#score').textContent=count+' / 9'
   $('nav').innerHTML=Array.from({length:9},(_,i)=>'<i class="'+(i<count?'done':i===count?'now':'')+'"></i>').join('')
@@ -101,33 +99,14 @@ addEventListener('message',e=>{
   count++;target=null;progress()
   if(count===9){game.finish();$('dialog').showModal()}
  }
- function steer(side){
-  if(move||count===9)return
-  if(p.signal!==side)return
-  if(side<0&&l===inner&&count%3){
-   if(s>S-7.2)return
-   armed=true;return
-  }
-  if(side<0&&l===inner||side>0&&l===outer)return
-  if(s<13||s>S-35)return
-  const to=side<0?inner:outer
-  if(!clear(to))return
-  if(count%3===0&&side<0){
-   const a=ahead(outer)
-   if(!a||along(a)>55)return
-   target=a
-  }
-  if(target&&side>0&&along(target)>-15)return
-  move={to,at:s,side}
- }
  const down=win.onkeydown, up=win.onkeyup
  const direction=k=>k.code==='ArrowLeft'?-1:k.code==='ArrowRight'?1:0
- function release(){held=0;armed=false}
+ function release(){held=0}
  win.onkeydown=k=>{
   if(direction(k)){
    k.preventDefault()
    if(!k.repeat&&!win.document.querySelector('dialog').open){
-    held=direction(k);steer(held)
+    held=direction(k)
    }
   }else{
    if(k.code==='KeyP')release()
@@ -142,12 +121,10 @@ addEventListener('message',e=>{
   if(k.code.startsWith('Arrow'))k.preventDefault()
   win.dispatchEvent(new win.KeyboardEvent(type,{code:k.code,repeat:k.repeat}))
  })
- // 每隔一個路口設號誌。兩向各 12 秒綠、3 秒黃、2 秒全紅。
- const regulated=(i,j)=>mod(i+j,2)===0
+ // 同一軸雙向一起放行，號誌不隨玩家的轉向或方向燈改變。
  function phase(i,j,axis){
-  if(!regulated(i,j))return 2
-  const t=mod(p.time+3*i+5*j+17*axis,34)
-  return t<12?2:t<15?1:0
+  const t=mod(p.time+3*i+5*j+21*axis,42)
+  return t<15?2:t<18?1:0
  }
  const bulbs=[0xff2929,0xffc300,0x12f997].map(color=>new T.MeshBasicMaterial({color}))
  const off=new T.MeshBasicMaterial({color:0x354351})
@@ -172,7 +149,6 @@ addEventListener('message',e=>{
   }
  }
  function flow(dt){
-  const next=point(x,z,d,S,0), claim=s>S-14||move?.arc
   for(const a of traffic){
    a.x=pose.x+wrap(a.x-pose.x);a.z=pose.z+wrap(a.z-pose.z)
    const i=Math.round(a.x/S),j=Math.round(a.z/S)
@@ -184,10 +160,8 @@ addEventListener('message',e=>{
   for(const a of traffic){
    const u=dx[a.dir],v=dz[a.dir]
    let step=a.speed*dt
-   const atTarget=claim&&a.key===Math.round(next.x/S)+','+Math.round(next.z/S)
-   const behind=a.key===Math.round(x/S)+','+Math.round(z/S)&&s<17
    if(a.gap>=14&&a.gap<16){
-    if(a.light!==2||(atTarget&&(a.dir%2!==d%2||((armed||move?.arc)&&a.dir!==d)))||behind||
+    if(a.light!==2||
       (busy.has(a.key)&&busy.get(a.key)!==a.dir%2))step=Math.min(step,a.gap-14)
     else busy.set(a.key,a.dir%2)
    }
@@ -196,12 +170,10 @@ addEventListener('message',e=>{
     if(dist>0&&dist<12&&Math.abs(rx*v-rz*u)<1.95)step=Math.min(step,Math.max(0,dist-space))
    }
    for(const b of streams[a.dir])follow(b,8)
-   if(a.dir===d&&Math.abs(lateral(a)-lateral(pose))<1.8)follow(pose,5)
+   if(Math.cos(heading-a.dir*PI/2)>.92&&Math.abs((pose.x-a.x)*v-(pose.z-a.z)*u)<1.8)follow(pose,5)
    a.x+=u*step;a.z+=v*step
    a.body.position.set(a.x,0,a.z)
   }
-  return phase(Math.round(next.x/S),Math.round(next.z/S),d%2)!==2||traffic.some(a=>Math.abs(a.x-next.x)<13.99&&Math.abs(a.z-next.z)<13.99&&
-    (a.dir%2!==d%2||armed&&a.dir!==d))
  }
  function render(){
   root.rotation.y=-heading
@@ -209,63 +181,88 @@ addEventListener('message',e=>{
   for(const tile of tiles){
    const i=Math.floor(pose.x/S)+tile.i,j=Math.floor(pose.z/S)+tile.j
    tile.t.position.set(i*S,0,j*S)
-   tile.lights.visible=regulated(i,j)
-   if(tile.lights.visible)for(const {lamp,n,axis} of tile.lamps)
+   for(const {lamp,n,axis} of tile.lamps)
     lamp.material=phase(i,j,axis)===n?bulbs[n]:off
   }
  }
- function tick(dt){
-  p.x=p.yaw=p.steer=0
-  if(!move?.arc&&p.signal!==-1)armed=false
-  const occupied=flow(dt)
-  // 鬆鍵中止輔助軌跡，交通與號誌繼續運作。
-  if(move&&held!==move.side){p.v=0;render();return}
-  let travel=p.v*dt
-  if(!move?.arc){
-   const front=ahead(l)
-   if(target&&along(target)<-340)target=inLane(outer).filter(a=>along(a)<-15).sort((a,b)=>along(b)-along(a))[0]||target
-   if(front&&along(front)<travel+7){
-    travel=Math.max(0,along(front)-7);p.v=travel/dt
-
-   }
-   if(s<=S-14&&s+travel>=S-14&&occupied){
-    travel=S-14-s;p.v=0
-   }
-   if(held===-1&&armed&&s<=S-7.2&&s+travel>=S-7.2){
-     const r=count%3===1?9:3.6
-     move={side:-1,arc:true,r,angle:0,pivot:point(x,z,d,S-7.2,inner-r),quarters:count%3===1?1:2}
-     travel-=S-7.2-s
-   }
+ // 只用進出路口的位置與航向判定任務，判定不修改車輛運動。
+ // 兩車的長方形車身在四個投影軸上都相交才算接觸。
+ function touches(a){
+  const rx=a.x-pose.x,rz=a.z-pose.z
+  if(rx*rx+rz*rz>23)return false
+  const diff=heading-a.dir*PI/2,c=Math.abs(Math.cos(diff)),h=Math.abs(Math.sin(diff))
+  const length=2.15*(1+c)+.9*h,width=.9*(1+c)+2.15*h
+  for(const angle of [heading,a.dir*PI/2]){
+   if(Math.abs(rx*Math.sin(angle)+rz*Math.cos(angle))>=length||
+      Math.abs(rx*Math.cos(angle)-rz*Math.sin(angle))>=width)return false
   }
-  if(move?.arc){
-   const m=move
-   m.angle=Math.min(m.quarters*PI/2,m.angle+travel/m.r)
-   heading=d*PI/2+m.angle
-   pose={x:m.pivot.x+Math.cos(heading)*m.r,z:m.pivot.z-Math.sin(heading)*m.r}
-   p.steer=-.85
-   if(m.angle>=m.quarters*PI/2){
-    x+=dx[d]*S;z+=dz[d]*S;d=(d+m.quarters)%4
-    l=m.quarters===1?inner:outer;s=7.2
-    armed=false;move=null;p.signal=0;complete()
-   }
-  }else{
-   s+=travel
-   heading=d*PI/2
-   let offset=l
-   if(move){
-    const t=Math.min(1,(s-move.at)/20)
-    offset+=(move.to-l)*t*t*(3-2*t)
-    heading-=Math.atan((move.to-l)*6*t*(1-t)/20)
-    p.steer=move.side*.45*Math.sin(2*PI*t)
-    if(t>=1){
-     l=move.to;move=null;p.signal=0
-     if(target&&l===outer)complete()
+  return true
+ }
+ const quarter=PI/2
+ const bearing=()=>mod(Math.round(heading/quarter),4)
+ function assess(){
+  const cx=Math.round(pose.x/S)*S,cz=Math.round(pose.z/S)*S
+  const rx=pose.x-cx,rz=pose.z-cz
+  const extent=Math.max(Math.abs(rx),Math.abs(rz))
+  const dir=bearing()
+  const offset=-rx*dz[dir]+rz*dx[dir]
+  const forward=rx*dx[dir]+rz*dz[dir]
+  const aligned=Math.cos(heading-dir*quarter)>.91
+  if(!entry&&extent<=14&&forward< -10&&aligned){
+   entry={dir,inner:offset>0&&offset<3.6,
+    legal:phase(cx/S,cz/S,dir%2)!==0,signal:p.signal===-1,angle:heading}
+  }
+  const contact=traffic.some(touches)
+  if(contact){
+   if(entry)entry.legal=false
+   target=null
+  }
+  if(entry){
+   if(forward<0&&dir===entry.dir&&p.signal===-1)entry.signal=true
+   if(extent>14){
+    const turn=mod(dir-entry.dir,4)
+    if(turn)target=null
+    if(count%3&&turn===count%3&&entry.inner&&entry.legal&&entry.signal&&
+       heading>entry.angle&&aligned&&forward>13&&offset>.2&&offset<7.1){
+     p.signal=0;complete()
     }
+    entry=null
    }
-   if(s>=S){s-=S;x+=dx[d]*S;z+=dz[d]*S}
-   pose=point(x,z,d,s,offset)
   }
-  render()
+  if(extent>14&&aligned){
+   if(d!==dir)target=null
+   d=dir;x=cx;z=cz
+  }
+  if(contact||count%3||entry||extent<=14||d!==dir)return
+  const lane=lateral(pose)
+  if(target&&(Math.abs(along(target.car))>300||Math.abs(lateral(target.car)-outer)>1))target=null
+  if(lane>=3.6&&lane<7.2){
+   if(target?.passed&&along(target.car)<-8&&p.signal===1&&lane>=4.3&&aligned){
+    p.signal=0;complete();return
+   }
+   if(p.signal===-1&&!target){
+    const car=ahead(outer)
+    if(car&&along(car)<90)target={car}
+   }
+  }
+  if(target&&lane>0&&lane<3.6){
+   if(!target.inside&&along(target.car)>0){
+    target.inside=true
+    if(p.signal===-1)p.signal=0
+   }
+   if(target.inside&&along(target.car)<-12)target.passed=true
+  }
+ }
+ function tick(dt){
+  p.x=p.yaw=0;p.steer=held
+  flow(dt)
+  // 低速時轉彎半徑較小。鬆鍵後保持當前航向，油門、煞車仍由主場景處理。
+  const ds=p.v*dt
+  const delta=-held*ds/(3.25+.065*p.v*p.v)
+  pose.x-=Math.sin(heading+delta/2)*ds
+  pose.z-=Math.cos(heading+delta/2)*ds
+  heading+=delta
+  assess();render()
  }
  progress();game.start(tick);tick(0)
 })
