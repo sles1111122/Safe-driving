@@ -16,13 +16,19 @@ aside{top:15%;font-size:1.05em}
 dialog{color:white;text-align:center;pointer-events:auto;padding:32px}dialog::backdrop{background:#10273e88}
 button{font:inherit;background:#74efda;border:none;padding:10px 24px;border-radius:12px;color:#103047;cursor:pointer}
 @media(max-width:720px){section{font-size:12px;padding:6px}aside{top:21%;padding:6px 10px}}
+#result{max-width:92vw;max-height:86vh;padding:18px;overflow:auto;font-size:clamp(12px,1.2vw,16px)}
+table{border-collapse:collapse;margin:14px auto;font-variant-numeric:tabular-nums}
+td,th{padding:7px 12px;border-bottom:1px solid #ffffff30;white-space:nowrap}
+th{color:#74efda}#result p{font-size:.87em;color:#c5d7e8}
+#download{background:#214565;color:white;margin-right:12px}
 </style>
 <iframe id="world" title="駕駛座"></iframe>
 <section>第三關　<b>精準駕駛挑戰</b>　<span id="score"></span><nav></nav></section>
 <aside><b id="task"></b></aside>
 <footer><span>↑ 加速</span><span>↓ 煞車</span><span>← → 轉向</span><span>Z / X 左右方向燈</span><span>P 暫停</span><span>R 重來</span></footer>
 
-<dialog><b>第三關完成</b><h2>精準駕駛挑戰 9 / 9</h2><p>超車、左轉、路口迴轉各完成 3 次</p><button onclick="location.reload()">再練一次</button></dialog>
+<dialog id="crash"><b>發生碰撞</b><p>繼續後將回到碰撞前，保留已完成的任務。</p><button id="resume">繼續</button></dialog>
+<dialog id="result"><b>第三關完成</b><h2>精準駕駛挑戰 9 / 9</h2><table id="report"></table><p>最小淨距為兩車車身間距。行進中打燈則計算至開始轉向的時間，未打燈以 — 表示。</p><button id="download">下載 CSV</button><button onclick="location.reload()">再練一次</button></dialog>
 <script>
 const $=s=>document.querySelector(s), frame=$('#world')
 addEventListener('message',e=>{
@@ -80,11 +86,12 @@ addEventListener('message',e=>{
  const names=['變換車道超車','路口左轉','路口迴轉']
  const traffic=[]
  for(let dir=0;dir<4;dir++)for(let road=-1;road<=1;road++)for(const lane of [inner,outer]){
-  for(let j=0;j<4;j++){
+  const total=lane===inner?8:4
+  for(let j=0;j<total;j++){
    const body=cars[(traffic.length*5+dir)%cars.length].body.clone()
    root.add(body);body.visible=true;body.rotation.y=dir*PI/2
-   const offset=(lane===outer?60:110)+(j?Math.random()*92-46:0)
-   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*180+offset+dir*11,lane)
+   const offset=lane===inner?5+(j?Math.random()*44-22:0):60+(j?Math.random()*92-46:0)
+   const a=point(dir%2?0:road*S,dir%2?road*S:S,dir,j*720/total+offset+dir*11,lane)
    traffic.push({...a,dir,lane,body,speed:lane===outer?6+Math.random()*3:10+Math.random()*5})
   }
  }
@@ -133,14 +140,89 @@ addEventListener('message',e=>{
   $('nav').innerHTML=Array.from({length:9},(_,i)=>'<i class="'+(i<count?'done':i===count?'now':'')+'"></i>').join('')
   $('#task').textContent=count<9?'第 '+(1+Math.floor(count/3))+' 輪　'+names[count%3]:'挑戰完成'
  }
+ const rows=[],history=[],crash=$('#crash')
+ let lamp=0,litAt=null,departed=null,wasStopped=true,attempt=null
+ const columns=['次數','任務','最小淨距 (m)','方向燈','打燈至起步 / 動作']
+ function showResults(){
+  const all=[columns,...rows]
+  $('#report').innerHTML=all.map((row,i)=>'<tr>'+row.map(v=>i?'<td>'+v+'</td>':'<th>'+v+'</th>').join('')+'</tr>').join('')
+  $('#download').onclick=()=>{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob(['\uFEFF'+all.map(r=>r.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
+   a.download='精準駕駛紀錄.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+  $('#result').showModal()
+ }
+ // 矩形無交疊時，最短淨距是其中一個頂點到另一車身邊線的距離。
+ function cornerGap(rx,rz,angle,other){
+  const c=Math.cos(angle),s=Math.sin(angle),u=Math.cos(other),v=Math.sin(other)
+  let best=Infinity
+  for(const a of [-.9,.9])for(const b of [-2.15,2.15]){
+   const X=rx+a*c+b*s,Z=rz-a*s+b*c
+   const w=Math.max(0,Math.abs(X*u-Z*v)-.9)
+   const h=Math.max(0,Math.abs(X*v+Z*u)-2.15)
+   best=Math.min(best,w*w+h*h)
+  }
+  return Math.sqrt(best)
+ }
+ function clearance(limit){
+  for(const a of traffic){
+   const X=a.x-pose.x,Z=a.z-pose.z
+   if(X*X+Z*Z>(limit+5)**2)continue
+   const angle=a.dir*quarter
+   limit=Math.min(limit,cornerGap(X,Z,angle,heading),cornerGap(-X,-Z,heading,angle))
+  }
+  return limit
+ }
+ function observe(){
+  if(lamp!==p.signal){
+   lamp=p.signal;litAt=lamp?p.time:null;departed=null
+  }
+  if(p.v<=.05){wasStopped=true;departed=null}
+  else if(wasStopped){wasStopped=false;if(lamp)departed=p.time}
+ }
+ function measure(obj,side){
+  const key=side<0?'left':'right'
+  if(!obj[key]){
+   const used=lamp===side
+   obj[key]={used,delay:used?(departed??p.time)-litAt:null,start:departed!==null}
+  }
+  obj.min=clearance(obj.min??Infinity)
+ }
  function complete(){
-  count++;target=null;progress()
-  if(count===9){game.finish();$('dialog').showModal()}
+  const actions=count%3?[attempt.left]:[attempt.left,attempt.right]
+  const labels=count%3?['左']:['左','右']
+  const signals=actions.map((a,i)=>labels[i]+(a?.used?' ✓':' 未打')).join('　')
+  const timing=actions.map((a,i)=>labels[i]+' '+(a?.used?(a.start?'起步 ':'轉向 ')+a.delay.toFixed(2)+' 秒':'—')).join('　')
+  rows.push([count+1,names[count%3],Number.isFinite(attempt.min)?attempt.min.toFixed(2):'—',signals,timing])
+  count++;target=null;attempt=null;history.length=0;p.signal=lamp=0;departed=litAt=null;progress()
+  if(count===9){game.finish();showResults()}
+ }
+ // 固定間隔保存同一時間點的交通、燈號、車輛及未完成紀錄。
+ function remember(){
+  if(history.length&&p.time-history.at(-1).player.time<.1)return
+  history.push({player:{...p},pose:{...pose},x,z,d,heading,steering,pressTime,previous,
+   entry:entry&&{...entry},target:target&&{...target},attempt:attempt&&{...attempt},
+   lamp,litAt,departed,wasStopped,positions:traffic.map(a=>[a.x,a.z])})
+  if(history.length>30)history.shift()
+ }
+ crash.oncancel=e=>e.preventDefault()
+ $('#resume').onclick=()=>{
+  const saved=history[0]
+  if(!saved)return
+  const {player,positions,...state}=saved
+  Object.assign(p,player)
+  ;({x,z,d,heading,steering,pressTime,previous,entry,target,attempt,lamp,litAt,departed,wasStopped}=state)
+  pose={...state.pose}
+  traffic.forEach((a,i)=>{[a.x,a.z]=positions[i];a.body.position.set(a.x,0,a.z)})
+  history.length=0;release();game.clearInput();remember();showTarget();render()
+  crash.close();game.start(tick)
  }
  const down=win.onkeydown, up=win.onkeyup
  const direction=k=>k.code==='ArrowLeft'?-1:k.code==='ArrowRight'?1:0
  function release(){held=0}
  win.onkeydown=k=>{
+  if(crash.open||count===9)return
   if(direction(k)){
    k.preventDefault()
    if(!k.repeat&&!win.document.querySelector('dialog').open){
@@ -155,7 +237,7 @@ addEventListener('message',e=>{
  win.addEventListener('blur',release)
  addEventListener('blur',()=>{release();game.clearInput()})
  for(const type of ['keydown','keyup'])addEventListener(type,k=>{
-  if(count===9)return
+  if(count===9||crash.open)return
   if(k.code.startsWith('Arrow'))k.preventDefault()
   win.dispatchEvent(new win.KeyboardEvent(type,{code:k.code,repeat:k.repeat}))
  })
@@ -260,12 +342,9 @@ addEventListener('message',e=>{
    entry.crossed=true
    if(phase(cx/S,cz/S,entry.dir%2)===0)entry.legal=false
   }
-  const contact=traffic.some(touches)
-  if(contact){
-   if(entry)entry.legal=false
-   target=null
-  }
   if(entry){
+   if(count%3&&p.v>.05&&(held===-1||heading-entry.angle>.06))attempt??={}
+   if(count%3&&attempt)measure(attempt,-1)
    const turn=mod(dir-entry.dir,4)
    const error=heading-dir*quarter
    const onRoad=offset>=.45&&offset<=6.75
@@ -274,25 +353,31 @@ addEventListener('message',e=>{
     entry=null;p.signal=0;d=dir;x=cx;z=cz;complete()
    }else if(extent>45||(!count%3&&extent>14)){
     if(turn)target=null
-    entry=null
+    entry=null;attempt=null
    }
   }
   if(extent>14&&aligned){
-   if(d!==dir)target=null
+   if(d!==dir&&!entry){target=null;attempt=null}
    d=dir;x=cx;z=cz
   }
-  if(contact||count%3||!target||d!==dir)return
+  if(count%3||!target||d!==dir)return
   const lane=lateral(pose),gap=along(target.car)
-  if(gap>135||gap< -160||Math.abs(lateral(target.car)-outer)>1){
-   target=null;return
+  if(!attempt&&p.v>.05&&(held===-1||lane<3.6))attempt={}
+  if(attempt)measure(attempt,-1)
+  if(gap>135||gap< -340||Math.abs(lateral(target.car)-outer)>1){
+   target=null;attempt=null;return
   }
-  // 在內側由後往前超越指定車，車尾通過對方車頭即完成。
   if(lane>0&&lane<3.6&&gap>0)target.inside=true
-  if(!target.inside&&gap< -8){target=null;return}
+  if(!target.inside&&gap< -8){target=null;attempt=null;return}
+  if(!target.inside||!attempt)return
+  if(gap<=-game.vehicleSize.length&&lane<3.6)target.passed=true
+  if(gap>0)target.passed=false
+  if(!target.passed)return
+  if(p.v>.05&&(held===1||lane>=3.6))measure(attempt,1)
   if(entry||extent<=14)return
-  if(target.inside&&gap<=-game.vehicleSize.length&&lane>0&&lane<7.2&&aligned){
-   p.signal=0;complete()
-  }
+  const error=heading-d*quarter
+  const halfWidth=.9*Math.abs(Math.cos(error))+2.15*Math.abs(Math.sin(error))
+  if(gap<=-game.vehicleSize.length&&lane-halfWidth>=3.6&&lane+halfWidth<=7.2&&aligned)complete()
  }
  let steering=0,pressTime=0,previous=0
  function tick(dt){
@@ -311,7 +396,11 @@ addEventListener('message',e=>{
   pose.x-=Math.sin(heading+delta/2)*ds
   pose.z-=Math.cos(heading+delta/2)*ds
   heading+=delta
-  assess();designate();showTarget();render()
+  if(traffic.some(touches)&&history.length){
+   game.finish();release();render();crash.showModal();return
+  }
+  observe();assess();designate();showTarget();render()
+  if(count<9)remember()
  }
  progress();game.start(tick);tick(0)
 })
