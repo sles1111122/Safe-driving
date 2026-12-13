@@ -35,13 +35,13 @@ header b{margin-left:15px}
 </style>
 <iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
 <header>第四關<b>距離與速度感知</b><div id="progress" role="progressbar" aria-label="已完成測驗" aria-valuemin="0" aria-valuemax="9"></div></header><button id="sound" hidden>喇叭開</button>
-<footer>↑ 加速　↓ 煞車　按住 → 靠右禮讓　P 暫停　R 重來</footer>
+<footer>↑ 加速　↓ 煞車　按住 ← 靠左禮讓　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
 <small>第四關　／　直線跟車　·　9 次情境</small>
 <h1>距離與速度感知</h1>
 <p>觀察前車、號誌和兩側後照鏡。起步後使用油門與煞車控制車距，直線方向由系統維持。</p>
-<p><b>前車加速、後車鳴笛</b>　確認車距足夠再平順跟上。<br><b>後車自行逼近、鳴笛</b>　鬆開油門並按住 → 靠右，讓後車從左側通過。<br><b>前車減速或停紅燈</b>　自行煞車，優先保持安全。</p>
-<p>一般道路訓練以 1 秒反應距離加煞車距離估算。請勿因鳴笛冒險加速。建議開啟音效。</p>
+<p><b>兩聲短鳴｜前車加速</b>　確認車距足夠再平順跟上。<br><b>持續長鳴｜後車逼近</b>　按住 ← 在車道內靠左，前車會加速，後車從右側通過。<br><b>前車減速或停紅燈</b>　自行煞車，優先保持安全。</p>
+<p>一般道路訓練以 1 秒反應距離加煞車距離估算。長短鳴為遊戲約定，實際道路請依交通規則行駛，勿因鳴笛冒險加速。建議開啟音效。</p>
 <button id="start" disabled>載入駕駛座…</button>
 </section></main>
 <script>
@@ -55,14 +55,15 @@ const shuffle=list=>{
 const titles={up:'前車加速',slow:'前車減速',stop:'紅燈停等',pass:'後車超越'}
 const plan=[...shuffle(['up','slow','pass']),...shuffle(['stop','up','pass']),...shuffle(['pass','up','stop'])]
 let audio,muted=false
-function horn(){
+function horn(long=false){
  if(!audio||muted)return
- for(const delay of [0,.43])for(const frequency of [392,494]){
+ const duration=long?2.2:.25
+ for(const delay of (long?[0]:[0,.39]))for(const frequency of [392,494]){
   const node=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+delay
   node.type='sawtooth';node.frequency.value=frequency
   gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.045,t+.02)
-  gain.gain.setValueAtTime(.045,t+.23);gain.gain.linearRampToValueAtTime(0,t+.3)
-  node.connect(gain).connect(audio.destination);node.start(t);node.stop(t+.31)
+  gain.gain.setValueAtTime(.045,t+duration-.06);gain.gain.linearRampToValueAtTime(0,t+duration)
+  node.connect(gain).connect(audio.destination);node.start(t);node.stop(t+duration+.01)
  }
 }
 $('#sound').onclick=()=>{muted=!muted;$('#sound').textContent=muted?'喇叭關':'喇叭開';if(!muted)audio?.resume()}
@@ -81,7 +82,10 @@ function measure(v,gap,dt,row){
 addEventListener('message',e=>{
  if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data!=='driving-ready')return
  const win=e.source,game=win.drivingScene,{T,player:p,cars,crossings}=game
- const front=cars[16],back=cars[18],L=game.vehicleSize.length
+ const front=cars[16],L=game.vehicleSize.length
+ const lane=1.95,passingLane=5.4
+ let back=cars[18]
+ const passed=[]
  front.body.visible=back.body.visible=true
  const brake=new T.MeshBasicMaterial({color:0xff3428})
  const lamps=[-.61,.61].map(x=>{
@@ -95,22 +99,20 @@ addEventListener('message',e=>{
  light.junction=true;light.layout(true);light.road.visible=true;light.simple.visible=false
  light.signals.visible=true;light.labels.forEach(o=>o.visible=false)
  const down=win.onkeydown,up=win.onkeyup
- let right=false,gas=false
- function clear(){right=gas=false;game.clearInput()}
+ let left=false
+ function clear(){left=false;game.clearInput()}
  win.onkeydown=k=>{
   if(!overlay.hidden)return
   if(k.code==='KeyP')clear()
   if(k.code==='ArrowRight'||k.code==='ArrowLeft'){
    k.preventDefault()
-   if(k.code==='ArrowRight'&&!win.document.querySelector('dialog').open)right=true
+   if(k.code==='ArrowLeft'&&!win.document.querySelector('dialog').open)left=true
    return
   }
-  if(k.code==='ArrowUp')gas=true
   down(k)
  }
  win.onkeyup=k=>{
-  if(k.code==='ArrowRight')right=false
-  if(k.code==='ArrowUp')gas=false
+  if(k.code==='ArrowLeft')left=false
   up(k)
  }
  for(const type of ['keydown','keyup'])addEventListener(type,k=>{
@@ -133,16 +135,17 @@ addEventListener('message',e=>{
   if(rows.length===9)return report()
   kind=plan[rows.length]
   row={type:titles[kind],events:0,seconds:0,crashes:0,response:'未完成'}
-  elapsed=stable=wait=0;delay=3+Math.random()*2;started=green=honked=false
+  elapsed=stable=wait=0;delay=1.1+Math.random()*.9;started=green=honked=false
   base=kind==='slow'?12.5:kind==='up'?8+Math.random():10+Math.random()
   goal=base;station=Infinity
   if(kind==='stop'){
-   light.at=117+48*Math.ceil((lead+154-117)/48)
+   light.at=117+48*Math.ceil((lead+79-117)/48)
    station=light.at-13.2-L/2-.55
   }
  }
  function trigger(){
   started=true;elapsed=0
+  if(kind==='pass')goal=13.8
   if(kind==='up')goal=13+Math.random()*.8
   if(kind==='slow')goal=4+Math.random()*2
 
@@ -168,30 +171,30 @@ addEventListener('message',e=>{
   card.innerHTML='<small>碰撞提醒</small><h1>碰到前車了</h1><p>這次碰撞和過近時間已記錄。回到前車後方，繼續本次情境。</p><button id="resume">繼續</button>'
   overlay.hidden=false
   $('#resume').onclick=()=>{
-   p.distance=lead-L-24;p.v=0;p.x=5.4;rear=p.distance-26;rv=0
-   passing=false;back.x=5.4;active=false;recovered=0
+   p.distance=lead-L-24;p.v=0;p.x=lane;rear=p.distance-26;rv=0
+   passing=false;back.x=lane;active=false;recovered=0
    overlay.hidden=true;game.start(tick)
   }
  }
  function tick(dt){
   p.yaw=0
   const old=p.x
-  p.x=approach(p.x,right?6.15:5.4,dt*Math.min(1.5,p.v*.38))
+  p.x=approach(p.x,left||passing?1.05:lane,dt*Math.min(1.5,p.v*.38))
   p.steer=dt?(p.x-old)/dt*.22:0
   if(p.v>.05)rolling=true
   const before=lead-p.distance-L
   if(!started){
    if(p.v>2&&before<48)elapsed+=dt
    if(kind==='stop'){
-    if(station-lead<76)trigger()
-   }else if(elapsed>=delay&&lv>base-.5&&rear<p.distance-10&&!passing&&before<41)trigger()
+    if(station-lead<68)trigger()
+   }else if(elapsed>=delay&&Math.abs(lv-base)<.8&&rear<p.distance-15&&!passing&&before<41)trigger()
   }else elapsed+=dt
   let demand=rolling?goal:0
   if(started&&kind==='stop'&&!green){
    demand=Math.min(base,Math.sqrt(2*3.1*Math.max(0,station-lead)))
    if(station-lead<.05){
     wait+=dt;demand=0
-    if(wait>=5){green=true;goal=11;elapsed=0}
+    if(wait>=3){green=true;goal=11;elapsed=0}
    }
   }
   // 駕駛落後時讓前車緩慢滑行，保持在視野內。
@@ -201,33 +204,45 @@ addEventListener('message',e=>{
   lead+=lv*dt
   if(!green&&lead>=station){lead=station;lv=0}
   const gap=lead-p.distance-L
-  front.d=lead-p.distance;front.x=5.4
+  front.d=lead-p.distance;front.x=lane
   lamps.forEach(m=>m.visible=lv<was||lv<.1)
   if(light.at>0){
    light.offset=(green||kind!=='stop'?4:23)-p.time
    game.updateCrossings(p)
   }
   const rush=started&&kind==='pass'
-  if(started&&!honked&&((kind==='up'&&elapsed>.65)||(rush&&elapsed>1.6))){
-   horn();honked=true;ding=elapsed
+  const press=started&&(rush||kind==='up')
+  if(press&&!honked&&elapsed>.85){
+   horn(rush);honked=true;ding=elapsed
   }
-  if(rush&&!passing&&honked&&elapsed>6&&elapsed-ding>5){horn();ding=elapsed}
-  if(rush&&!passing&&right&&p.x>5.95&&!gas&&honked){
-   passing=true;row.response='已靠右禮讓'
+  if(rush&&!passing&&honked&&elapsed-ding>4.5){horn(true);ding=elapsed}
+  if(rush&&!passing&&(!passed.length||passed.at(-1).at>p.distance+22)&&left&&p.x<1.28&&honked&&elapsed>=1.65){
+   passing=true;row.response='已靠左禮讓'
   }
   if(passing){
-   back.x=approach(back.x,1.8,dt*2.4)
-   rv=approach(rv,Math.max(18,p.v+6),dt*4)
+   back.x=approach(back.x,passingLane,dt*2.9)
+   rv=approach(rv,Math.max(17,p.v+7),dt*6)
    rear+=rv*dt
-   if(back.x>3.6)rear=Math.min(rear,p.distance-8)
-   if(rear>p.distance+160){
-    rear=p.distance-38;back.x=5.4;rv=p.v;passing=false
-   }
+   if(back.x<3.8)rear=Math.min(rear,p.distance-6)
+   if(passed.length)rear=Math.min(rear,passed.at(-1).at-8)
   }else{
+   // 兩種鳴笛都先縮短車距，跟上前車後催促車即退開。
+   const closing=press&&(rush||elapsed<3.3&&stable<.5)
    const dist=p.distance-rear
-   const desired=rush?10:26
-   rv=approach(rv,Math.max(0,p.v+(dist-desired)*.75),dt*(rush?5:3))
-   rear=Math.min(rear+rv*dt,p.distance-(rush?9:12))
+   const desired=closing?7.5:24
+   const speed=Math.max(0,p.v+Math.min(10,(dist-desired)*(closing?1.6:.8)))
+   rv=approach(rv,speed,dt*(closing?10:5))
+   rear=Math.min(rear+rv*dt,p.distance-(closing?7.5:Math.min(12,dist)))
+   if(dist<=desired+.1&&rv>p.v)rv=p.v
+  }
+  // 通過後仍沿右側車道前進，下一台後車獨立接續，不必等舊車離開視野。
+  let limit=Infinity
+  for(const a of passed){
+   const stopAt=kind==='stop'&&!green&&a.at<=station?station:Infinity
+   a.at=Math.min(stopAt,limit,a.at+dt*18)
+   limit=a.at-8
+   a.car.d=a.at-p.distance
+   a.car.body.visible=Math.abs(a.car.d)<300
   }
   back.d=rear-p.distance
   measure(p.v,gap,dt,row)
@@ -240,14 +255,19 @@ addEventListener('message',e=>{
   }else if(kind==='slow'){
    if(lv<=goal+.1&&p.v<goal+1.5&&gap>=required(p.v))row.response='已減速'
   }else if(kind==='stop'&&!green&&station-lead<8&&p.v<.15&&gap<36)row.response='已停等'
-  if(kind==='pass'&&passing&&rear>p.distance+9)return finishRound()
-  if(kind==='stop'&&green&&p.distance>light.at+14){
+  if(kind==='pass'&&passing&&rear>p.distance+9){
+   passed.push({car:back,at:rear})
+   back=cars[18+passed.length];back.body.visible=true
+   rear=p.distance-26;rv=p.v;back.d=-26;back.x=lane;passing=false
+   return finishRound()
+  }
+  if(kind==='stop'&&green&&p.distance>light.at+4){
    if(row.response==='未完成')row.response='未偵測到停等'
    return finishRound()
   }
-  if((kind==='up'||kind==='slow')&&elapsed>7&&p.v>1&&gap<46&&row.response!=='未完成')return finishRound()
+  if((kind==='up'||kind==='slow')&&elapsed>3.8&&p.v>1&&gap<46&&row.response!=='未完成')return finishRound()
  }
- front.x=back.x=p.x=5.4;front.d=lead;back.d=rear
+ front.x=back.x=p.x=lane;front.d=lead;back.d=rear
  progress()
  $('#start').disabled=false;$('#start').textContent='開始挑戰'
  $('#start').onclick=()=>{
