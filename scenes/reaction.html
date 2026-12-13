@@ -43,7 +43,9 @@ header b{margin-left:15px}
 <p>途中可能有手機鈴聲，不用接聽。系統會記錄煞車反應時間和碰撞結果，結束後可下載紀錄。</p>
 <button id="start" disabled>載入駕駛環境中…</button>
 </section></main>
+<script src="records.js"></script>
 <script>
+const logbook=DrivingRecords.create("reaction",9)
 const $=id=>document.getElementById(id)
 const random=(a,b)=>a+Math.random()*(b-a)
 function shuffle(items){
@@ -83,6 +85,10 @@ function progress(){
 function complete(record){
  if(!record||record.done)return
  record.done=true
+ const response_status=record.paused?'interrupted':record.pre?'early':record.brake===null?'no_response':record.brake>0?'valid':'unresolved'
+ logbook.end({response_status,reaction_ms:response_status==='valid'?record.brake:null,
+  timing_interrupted:record.paused,hit:record.hit,success:record.hit?false:record.paused?null:true,
+  error_type:record.hit?'collision':record.paused?'interrupted':null})
  if(active===record)active=null
  progress()
 }
@@ -228,13 +234,18 @@ $('sound').onclick=()=>{
 function onset(q,p){
  q.started=p.time
  const r={time:p.time,stamp:performance.now(),brake:null,pre:held.size>0,hit:false,paused:false}
+ r.event=logbook.begin(['前車急煞','路口車輛衝出','行人突然衝出'][q.kind],
+  {pre_brake:r.pre,response_key:'ArrowDown|Space',side:q.kind===2?q.from:null})
  q.record=r;records.push(r);active=r
 }
 function contact(q,p){
  if(blocked||q?.collided)return
  collisions++;blocked=true;running=false;speed=0
  if(q){
-  q.collided=true;q.record.hit=true;complete(q.record)
+  q.collided=true;q.record.hit=true
+  if(q.record.done){
+   Object.assign(q.record.event,{hit:true,success:false,error_type:'collision'});logbook.save()
+  }else complete(q.record)
  }
  if(active){active.paused=true;complete(active)}
  held.clear();silence();world.finish()
@@ -325,6 +336,7 @@ function tick(dt){
 }
 function finish(){
  running=false;active=null;silence();world.finish()
+ logbook.totals({run_collisions:collisions})
  $('sound').hidden=true
  const rows=records.map(r=>[
   r.paused||r.pre||r.brake===null?'—':r.brake,r.hit?'碰撞':'未碰撞'
@@ -342,6 +354,7 @@ function finish(){
   '</tbody></table></div><p>依發生順序排列。「—」表示提前煞車、未按煞車或計時中斷，不列入平均。</p>'+
   '<nav><button id="retry">再開一次</button><button id="save">下載 CSV 紀錄</button></nav>'
  $('overlay').hidden=false
+ logbook.finish($('save').parentElement)
  $('retry').onclick=()=>location.reload()
  $('save').onclick=()=>{
   const csv=[titles,...rows].map(row=>row.join(',')).join('\r\n')
@@ -376,6 +389,7 @@ window.addEventListener('message',e=>{
  if(e.source!==$('world').contentWindow||e.origin!==location.origin||e.data!=='driving-ready')return
  const win=e.source
  world=win.drivingScene
+ logbook.listen(win)
  const original=win.onkeydown
  win.onkeydown=e=>{if(["KeyP","KeyR"].includes(e.code))original(e)}
  init()
@@ -392,7 +406,7 @@ window.addEventListener('message',e=>{
  $('start').onclick=()=>{
   if(window.AudioContext){context=new AudioContext();context.resume()}
   $('overlay').hidden=true;$('sound').hidden=false
-  running=true;world.start(tick)
+  logbook.start();running=true;world.start(tick)
  }
 })
 $('world').src='main.html?lesson=1&v=width2'

@@ -29,7 +29,9 @@ button{color:white;background:#007963;border:1px solid #68d6bc;border-radius:12p
 <div id="feedback" role="status" hidden></div>
 <footer>沿右側車道直行　 ↑ 加速　 ↓ 煞車　 ← → 轉向　 P 暫停　 R 重來</footer>
 <div id="summary" hidden></div>
+<script src="records.js"></script>
 <script>
+const logbook=DrivingRecords.create("decision",9)
 const $=id=>document.getElementById(id)
 const topics=['幹支線路權','行人優先','無號誌讓車']
 // side 是來車或行人來源，+1 表示右方。各題均由玩家親自駕駛通過。
@@ -93,6 +95,10 @@ function tick(dt){
  if(p.time>=until)$('feedback').hidden=true
  if(!q.active&&gap<=Math.max(34,p.v*3.6)){
   q.active=true
+  logbook.begin(q.kind,{topic:topics[q.topic],side:q.side,signalized:q.signal},()=>({
+   stopped:q.stopped,slowed:q.slow,stop_required:q.kind==='支線道'||!!q.shouldStop,elapsed_s:q.elapsed
+  }))
+  logbook.cue('ArrowDown')
   q.duration=Math.max(3,Math.min(5,gap/Math.max(6,p.v)))
  }
  // 第四處紅燈 8 秒供橫向車通過，第八處紅燈涵蓋整段步行及清空時間。
@@ -143,6 +149,8 @@ function tick(dt){
   if(gap>=0&&gap<=10&&p.v<=20/3.6)q.slow=true
   if(gap<0){
    q.entered=true
+   logbook.closeWindow()
+   Object.assign(logbook.current,{crossing_kmh:p.v*3.6,crossing_light:q.signal?['red','yellow','green'][phase]:null})
    if(q.signal&&phase===0)q.error='紅燈時越過停止線'
    else if(!clear)q.error=q.walk?'未等行人安全通過車前':q.kind==='同級'?'未讓同級路口右方直行車先行':q.signal?'未等橫向車輛通過':'未讓幹線道車先行'
    else if(!q.stopped&&(q.kind==='支線道'||q.shouldStop))q.error=q.walk?'行人穿越時未暫停讓行':q.kind==='同級'?'未暫停讓右方直行車先行':'支線車未暫停讓行'
@@ -155,6 +163,7 @@ function tick(dt){
   $('feedback').className=q.error?'bad':''
   $('feedback').textContent='第 '+(index+1)+' 處　'+(q.error||'安全通過 ✓')
   $('feedback').hidden=false;until=p.time+3
+  logbook.end({success:!q.error,error_type:q.error||null})
   index++
   layout()
   if(index===route.length)finish()
@@ -169,12 +178,14 @@ function finish(){
  route.map((q,i)=>q.error?'<p>第 '+(i+1)+' 處　'+q.error+'</p>':'').join('')+
  '<small>依《道路交通安全規則》第 93、102、103 條設計。無號誌路口減速，遇應停讓情況須停穩。行人已通過車身並留足安全距離後可從後方通過。遊戲採用 3 公尺側向餘裕、線前 12 公尺內停穩、無號誌線前 10 公尺內降至時速 20 公里以下且過線不超過 25 公里作為評分參數，並非法定固定門檻。</small><p><button id="retry">再挑戰一次</button></p></section>'
  $('retry').onclick=()=>location.reload()
+ logbook.finish($('retry').parentElement)
  $('retry').focus()
 }
 window.addEventListener('message',e=>{
  if(e.origin!==location.origin||e.source!==$('world').contentWindow||e.data!=='driving-ready')return
  setup(e.source.drivingScene)
  person.visible=vehicle.visible=false
+ logbook.listen(e.source);logbook.start()
  layout();world.start(tick)
  $('loading').remove()
  $('feedback').textContent='沿路直行，依路權停讓。按 ↑ 起步。'

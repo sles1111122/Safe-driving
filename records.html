@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>測驗紀錄｜安全駕駛訓練平台</title>
+<style>
+body{margin:0;color:#212654;background:#eff0ff;font:16px/1.65 system-ui}
+main{max-width:900px;margin:auto;padding:4vw}section{background:white;border-radius:22px;padding:22px;margin:16px 0}
+button,select{font:inherit;border:1px solid #ddd;border-radius:10px;padding:8px 12px;margin:4px}
+button{background:#454ad5;color:white;cursor:pointer}button:disabled{opacity:.45}code{overflow-wrap:anywhere}
+table{width:100%;white-space:nowrap;text-align:left}td,th{padding:8px;border-bottom:1px solid #dedeee}a{color:#454ad5}
+</style>
+<main><a href="./">← 回到訓練平台</a><h1>測驗紀錄</h1>
+<section>目前匿名編號　<select id="pid" aria-label="切換匿名編號" style="max-width:100%"></select>
+<p>紀錄只保存在此瀏覽器，不會自動上傳。首次測驗請用新編號，回測可選擇既有編號。切換後請重新選擇標籤。清除網站資料會刪除紀錄，請先下載備份。</p>
+<label>測驗階段<select id="phase"><option value="">未設定</option><option value="pre">前測</option><option value="training">訓練</option><option value="post">後測</option></select></label>
+<label>難度標籤<select id="difficulty"><option value="">未設定</option><option value="easy">簡單</option><option value="medium">中等</option><option value="hard">困難</option></select></label>
+<button id="fresh">下一位受測者</button>
+<p>標籤自動儲存，只套用於之後開始的測驗，不改變難度或計分。</p></section>
+<section><button id="mine">匯出目前編號 CSV</button><button id="all">合併匯出全部 CSV</button>
+<div style="overflow:auto"><table><thead><tr><th>開始時間</th><th>編號末六碼</th><th>測驗</th><th>完成事件</th><th>狀態</th><th>明細</th></tr></thead><tbody></tbody></table></div></section></main>
+<script src="scenes/records.js"></script>
+<script>
+const data=DrivingRecords,$=s=>document.querySelector(s)
+function render(){
+ const profile=data.profile(),runs=data.runs(),own=runs.filter(r=>r.participant_id===profile.participant_id)
+ const ids=new Set([profile.participant_id,...runs.map(r=>r.participant_id)])
+ $('#pid').replaceChildren(...Array.from(ids,id=>new Option(id,id)))
+ $('#pid').value=profile.participant_id
+ for(const key of ['phase','difficulty'])$('#'+key).value=profile[key]||''
+ for(const [id,list] of [['mine',own],['all',runs]]){
+  $('#'+id).disabled=!list.length
+  $('#'+id).onclick=()=>data.download(list)
+ }
+ const body=$('tbody');body.replaceChildren()
+ for(const r of runs.reverse()){
+  const tr=body.insertRow()
+  for(const v of [new Date(r.started_at).toLocaleString('zh-TW'),r.participant_id.slice(-6),
+   ({decision:'路口決策',reaction:'危機瞬間',control:'精準駕駛',distance:'距離與速度'})[r.game],
+   r.events.filter(e=>e.event_status==='completed').length+' / '+r.planned_events,
+   ({completed:'完成',interrupted:'中斷',in_progress:'進行中或未結束'})[r.run_status]])tr.insertCell().textContent=v
+  const b=document.createElement('button');b.textContent='CSV';b.onclick=()=>data.download([r]);tr.insertCell().append(b)
+ }
+}
+for(const el of document.querySelectorAll('#phase,#difficulty'))el.onchange=()=>data.configure({phase:$('#phase').value,difficulty:$('#difficulty').value})
+$('#pid').onchange=()=>{data.select($('#pid').value);render()}
+$('#fresh').onclick=()=>{if(confirm('建立新的匿名編號？既有紀錄會保留，階段與難度標籤將清空。')){data.configure({},true);render()}}
+addEventListener('pageshow',render);addEventListener('storage',render)
+</script></html>

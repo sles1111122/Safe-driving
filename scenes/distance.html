@@ -49,7 +49,9 @@ body:has(#overlay:not([hidden])) #guide{display:none}
 <p>一般道路訓練以 1 秒反應距離加煞車距離估算。長短鳴為遊戲約定，實際道路請依交通規則行駛，勿因鳴笛冒險加速。建議開啟音效。</p>
 <button id="start" disabled>載入駕駛座…</button>
 </section></main>
+<script src="records.js"></script>
 <script>
+const logbook=DrivingRecords.create("distance",9)
 const $=s=>document.querySelector(s),frame=$('#world'),card=$('#card'),overlay=$('#overlay')
 const shuffle=list=>{
  for(let i=list.length-1;i>0;i--){
@@ -105,6 +107,7 @@ addEventListener('message',e=>{
  light.junction=true;light.layout(true);light.road.visible=true;light.simple.visible=false
  light.signals.visible=true;light.labels.forEach(o=>o.visible=false)
  const laneHint=$("#laneHint")
+ logbook.listen(win)
  const down=win.onkeydown,up=win.onkeyup
  // 方向鍵交給主場景，保持玩家實際航向及橫向位置。
  function clear(){game.clearInput()}
@@ -135,6 +138,9 @@ addEventListener('message',e=>{
   kind=plan[rows.length]
   redStop=kind==='slow'&&Math.floor(rows.length/3)===redRound
   row={type:titles[kind],events:0,seconds:0,crashes:0,response:'未完成'}
+  logbook.begin(row.type,{red_stop:redStop},()=>({
+   short_gap_count:row.events,short_gap_s:row.seconds,collisions:row.crashes,outcome:row.response
+  }))
   easing=false
   elapsed=stable=wait=0;delay=1.1+Math.random()*.9;started=green=honked=false
   base=kind==='slow'?12.5:kind==='push'?8+Math.random():10+Math.random()
@@ -153,6 +159,7 @@ addEventListener('message',e=>{
 
  }
  function finishRound(){
+  logbook.end({error_type:[row.crashes?'collision':'',row.events?'short_gap':''].filter(Boolean).join('|')||null})
   rows.push(row)
   next()
  }
@@ -161,6 +168,8 @@ addEventListener('message',e=>{
   const table=[['次序','情境','過近次數','過近秒數','碰撞','反應'],...rows.map((r,i)=>[i+1,r.type,r.events,r.seconds.toFixed(2),r.crashes,r.response])]
   card.className='report'
   card.innerHTML='<small>第四關完成　／　9 次情境</small><h1>車距過短 '+episodes+' 次</h1><p>累計 '+seconds.toFixed(2)+' 秒　·　碰撞 '+rows.reduce((s,r)=>s+r.crashes,0)+' 次</p><div class="scroll"><table>'+table.map((line,i)=>'<tr>'+line.map(v=>i?'<td>'+v+'</td>':'<th>'+v+'</th>').join('')+'</tr>').join('')+'</table></div><p>一般道路依《道路交通安全規則》第 94 條應保持隨時可煞停的距離。本訓練估算為 v × 1 秒 + v² ÷ 17（v 為公尺／秒），不作違規認定。恢復安全滿 1 秒才重新計次，跨情境的連續過近歸入開始那次，秒數分段累計。</p><nav><button onclick="location.reload()">再練一次</button><button id="csv">下載 CSV</button></nav>'
+  logbook.totals({run_collisions:rows.reduce((n,r)=>n+r.crashes,0),run_short_gap_count:episodes,run_short_gap_s:seconds})
+  logbook.finish($('#csv').parentElement)
   $('#csv').onclick=()=>{
    const link=document.createElement('a')
    link.href=URL.createObjectURL(new Blob(['\uFEFF'+table.map(r=>r.join(',')).join('\r\n')],{type:'text/csv'}))
@@ -169,7 +178,7 @@ addEventListener('message',e=>{
   overlay.hidden=false
  }
  function crash(){
-  row.crashes++;clear();game.finish()
+  row.crashes++;logbook.current.collisions=row.crashes;logbook.save();clear();game.finish()
   card.innerHTML='<small>碰撞提醒</small><h1>發生車輛碰撞</h1><p>這次碰撞和過近時間已記錄。回到前車後方，繼續本次情境。</p><button id="resume">繼續</button>'
   overlay.hidden=false
   $('#resume').onclick=()=>{
@@ -212,6 +221,7 @@ addEventListener('message',e=>{
   const gap=lead-p.distance-L
   front.d=lead-p.distance
   lamps.forEach(m=>m.visible=lv<was||lv<.1)
+  if(started&&kind==='slow'&&lv<was)logbook.cue('ArrowDown')
   if(light.at>0){
    light.offset=(green||!redStop?4:23)-p.time
    game.updateCrossings(p)
@@ -220,6 +230,7 @@ addEventListener('message',e=>{
   // 後車主動靠近，前車同步讓出空間。短鳴不要求玩家先跟上。
   const press=rush||accelerating
   if(press&&!honked&&elapsed>.85){
+   if(audio&&!muted&&audio.state==='running')logbook.cue(rush?'ArrowLeft':'ArrowUp')
    hornSpeed=p.v
    horn(rush);honked=true;ding=elapsed
   }
@@ -285,6 +296,7 @@ addEventListener('message',e=>{
     else stable=0
     if((stable>=.6&&since>=2.6)||since>=5){
      row.response=stable>=.6?'已安全加速':hornSpeed>=goal-1?'已接近車流速度':'未偵測到安全加速'
+     logbook.closeWindow()
      easing=true;goal=base;stable=0;ding=elapsed
     }
    }else{
