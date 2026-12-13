@@ -26,9 +26,13 @@ table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;white-s
 th,td{padding:11px 8px;border-bottom:1px solid #ffffff24}th{color:#92d9e1}
 .scroll{overflow:auto}.hit{color:#ffb293}
 @media(max-width:750px){header{top:16vh;font-size:12px}footer{font-size:11px}section{min-width:0}}
+#progress{display:flex;gap:4px;margin-top:8px}
+#progress i{background:#ffffff35;height:5px;width:clamp(9px,1.4vw,21px);border-radius:4px;overflow:hidden}
+#progress span{display:block;height:100%;background:#69f2cd}
+#remaining{display:block;margin-top:5px;font-size:13px;font-weight:500;color:#dcebf7}
 </style>
 <iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
-<header><b>02</b>　危機瞬間</header><button id="sound" hidden>鈴聲開</button>
+<header><b>02</b>　危機瞬間<div id="progress"></div><span id="remaining"></span></header><button id="sound" hidden>鈴聲開</button>
 <footer>↑ 加速　↓ 煞車　← → 轉向　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
 <small>第二關　／　反應測驗</small>
@@ -49,14 +53,29 @@ for(let i=order.length-1;i>0;i--){
 let at=21
 const route=order.map(kind=>{
  at+=Math.random()<.5?144:192
- return {kind,at,delay:random(1.85,2.45),brakeAt:random(58,83),sideSpeed:random(1,1.4),runSpeed:random(4.3,4.9)}
+ return {kind,at,delay:random(1.48,1.72),brakeAt:random(58,83),sideSpeed:random(1,1.4),runSpeed:random(2.05,2.36)}
 })
 let world,lead,lamps,active=null,running=false,context,muted=false
-let leadAt=24,leadSpeed=0,brakeUntil=0,nextRing=random(6,20),ringUntil=-1
+let leadAt=18,leadSpeed=0,brakeUntil=0,nextRing=random(6,20),ringUntil=-1
 const records=[],held=new Set(),tones=new Set()
+const total=at+42
+const bars=route.map(()=>{
+ const segment=document.createElement('i'),fill=document.createElement('span')
+ segment.append(fill);$('progress').append(segment);return fill
+})
+let lastMeter=-1
+function progress(distance){
+ const remaining=Math.max(0,Math.ceil(total-distance))
+ if(remaining===lastMeter)return
+ lastMeter=remaining
+ const fraction=Math.min(1,distance/total)
+ bars.forEach((bar,i)=>bar.style.width=Math.max(0,Math.min(1,fraction*bars.length-i))*100+'%')
+ $('remaining').textContent=Math.floor(fraction*100)+'%　剩餘 '+remaining+' 公尺'
+}
+const flow=[]
 function makeCar(i){
  const body=world.cars[i].body.clone()
- body.visible=true;body.rotation.y=0;world.scene.add(body)
+ body.visible=true;body.rotation.set(0,0,0);world.scene.add(body)
  return body
 }
 function walker(){
@@ -86,12 +105,32 @@ function init(){
  lead=makeCar(2)
  const {T}=world
  lamps=new T.Group()
- const red=new T.MeshBasicMaterial({color:0xff1600})
+ // 暗色燈殼、亮紅燈面及光暈分開，以免原車尾燈掩蓋急煞。
+ const cv=document.createElement('canvas');cv.width=cv.height=96
+ const ctx=cv.getContext('2d'),g=ctx.createRadialGradient(48,48,0,48,48,48)
+ g.addColorStop(0,'#ff492b');g.addColorStop(.32,'#ff1000aa');g.addColorStop(1,'#ff000000')
+ ctx.fillStyle=g;ctx.fillRect(0,0,96,96)
+ const glow=new T.CanvasTexture(cv)
  for(const x of [-.61,0,.61]){
-  const lamp=new T.Mesh(new T.BoxGeometry(x?.48:.54,x?.22:.09,.04),red)
-  lamp.position.set(x,x?.83:1.41,x?2.20:1.48);lamps.add(lamp)
+  const w=x?.56:.78,h=x?.25:.14,y=x?.83:1.38,z=x?2.21:1.54
+  const lens=new T.BoxGeometry(w,h,.04)
+  const off=new T.Mesh(lens,new T.MeshBasicMaterial({color:0x620d1d}))
+  off.position.set(x,y,z);lead.add(off)
+  const on=new T.Mesh(lens,new T.MeshBasicMaterial({color:0xff1100,fog:false}))
+  on.position.set(x,y,z+.035);lamps.add(on)
+  const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,fog:false}))
+  halo.position.set(x,y,z+.10);halo.scale.set(1.65,.98,1);lamps.add(halo)
+  const core=new T.Mesh(new T.BoxGeometry(w*.8,h*.32,.02),new T.MeshBasicMaterial({color:0xffb69a}))
+  core.position.set(x,y,z+.13);lamps.add(core)
  }
  lead.add(lamps);lamps.visible=false
+ progress(0)
+ // 沿用主場景車池。外側車道前方保留給受測前車，另有後車跟行。
+ for(const c of world.cars){
+  if(c.x>4&&c.start>0)continue
+  c.body.visible=true;c.d=c.start
+  c.v=c.cruise;flow.push(c)
+ }
  route.forEach((q,i)=>{
   Object.assign(q,walker())
   q.car=makeCar(i+3);q.car.rotation.y=Math.PI/2
@@ -118,9 +157,9 @@ function silence(){
 function phone(time){
  nextRing=time+random(17,35)
  if(!context||muted||context.state!=='running')return
- ringUntil=time+2.15
+ ringUntil=time+6.15
  const now=context.currentTime
- for(let i=0;i<12;i++){
+ for(let i=0;i<32;i++){
   const osc=context.createOscillator(),gain=context.createGain()
   const a=now+Math.floor(i/4)*.8+(i%4)*.14
   osc.frequency.value=[659,880,988,880][i%4]
@@ -156,43 +195,49 @@ function traffic(q,p,dt){
  const age=q.approach==null?0:p.time-q.approach
  const cross=q.kind===1,walk=q.kind===2
  const longitudinal=Math.max(0,p.v*Math.cos(p.yaw))
- const trigger=q.kind===0?q.brakeAt:Math.max(19,longitudinal*(walk?14/q.runSpeed:q.delay))+(walk?10:0)
+ const trigger=q.kind===0?q.brakeAt:walk?
+  11.4+Math.max(13,longitudinal*(3.28/q.runSpeed+.27)):
+  Math.max(14,longitudinal*q.delay)
  if(q.kind>=0&&q.started==null&&d<=trigger&&age>1.1){
   onset(q,p)
-  if(q.kind===0)brakeUntil=p.time+2.7
+  if(q.kind===0)brakeUntil=p.time+3.2
   q.departure=15.7+Math.max(0,1-age/2.2)**2*10
-  q.walkAt=10+Math.max(0,5-age*q.sideSpeed)
+  q.walkAt=15.2+Math.max(0,6-age*q.sideSpeed)
  }
  const t=q.started==null?0:p.time-q.started
  const moving=cross&&q.started!=null
  // 從等候位置加速至 36 km/h，位移和起點連續。
- const travel=t<2?2.5*t*t:10+(t-2)*10
+ const travel=t<1.25?4*t*t:6.25+(t-1.25)*10
  const x=moving?q.departure-travel:15.7+Math.max(0,1-age/2.2)**2*10
  q.car.visible=x> -110
  q.car.position.set(x,0,-d-1.8)
  const run=walk&&q.started!=null
- const z=run?q.walkAt:10+Math.max(0,5-age*q.sideSpeed)
- const px=run?-8.68+q.runSpeed*t:-8.68
- q.person.visible=px<9.3
+ const z=run?q.walkAt-2.6*Math.min(t,1.9):15.2+Math.max(0,6-age*q.sideSpeed)
+ const px=run?8.68-q.runSpeed*t:8.68
+ q.person.visible=px> -9.3
  q.person.position.set(px,0,z-d)
- q.person.rotation.y=run?-Math.PI/2:0
- const swing=run?Math.sin(t*13)*.84:z>10?Math.sin(age*6)*.46:0
+ q.person.rotation.y=run?Math.atan2(q.runSpeed,t<1.9?2.6:0):0
+ const swing=run?Math.sin(t*13)*.84:z>15.2?Math.sin(age*6)*.46:0
  for(const {s,arm,leg} of q.limbs){leg.rotation.x=s*swing;arm.rotation.x=-s*swing}
  if(moving&&Math.abs(x-p.x)<3.05&&Math.abs(d+1.8)<3.06)contact(q,p)
  if(run&&Math.abs(px-p.x)<1.22&&Math.abs(d-z)<2.4)contact(q,p)
  if(active&&active===q.record&&(t>=4||(walk&&d<z-2)||(cross&&d< -4)))active=null
 }
+let lastDistance=0
 function tick(dt){
  const p=world.player
  if(p.time>=nextRing)phone(p.time)
  if(route[first]&&p.distance-route[first].at>310){first++;layout()}
  for(const q of route)traffic(q,p,dt)
- // 同一輛前車從起點就存在。一般巡航時調整車距，緊急時改以固定減速度煞停。
+ progress(p.distance)
  const braking=p.time<brakeUntil
- lamps.visible=braking
  const gap=leadAt-p.distance
- const desired=Math.max(0,p.v*Math.cos(p.yaw)+(24-gap)*.58)
- leadSpeed=braking?Math.max(0,leadSpeed-9*dt):Math.max(0,leadSpeed+Math.max(-5*dt,Math.min(4.8*dt,desired-leadSpeed)))
+ // 巡航速度由時間決定；拉開過遠時放慢，避免離開可測範圍。
+ const cruise=13.1+1.6*Math.sin(p.time*.39)+1.1*Math.sin(p.time*.87)
+ const desired=Math.min(cruise+Math.max(0,23-gap)*.65,Math.max(0,(43-gap)*.85))
+ const previous=leadSpeed
+ leadSpeed=braking?Math.max(0,leadSpeed-10*dt):Math.max(0,leadSpeed+Math.max(-4*dt,Math.min(3.5*dt,desired-leadSpeed)))
+ lamps.visible=braking||leadSpeed<previous-2.5*dt
  leadAt+=leadSpeed*dt
  lead.position.z=p.distance-leadAt
  if(leadAt-p.distance<4.3&&leadAt>=p.distance&&Math.abs(p.x-5.4)<1.81){
@@ -200,7 +245,21 @@ function tick(dt){
   if(q)contact(q,p)
   p.v=Math.min(p.v,leadSpeed);p.distance=leadAt-4.3
  }
- if(p.distance>route.at(-1).at+42)finish()
+ const travel=p.distance-lastDistance
+ lastDistance=p.distance
+ for(const c of flow){
+  let target=c.cruise
+  if(c.dir>0&&c.d<0&&Math.abs(c.x-p.x)<2.1)target=Math.min(target,Math.max(0,(-c.d-7)/1.6))
+  for(const other of flow){
+   const ahead=(other.d-c.d)*c.dir
+   if(other.x===c.x&&ahead>0)target=Math.min(target,Math.max(0,(ahead-7)/1.4))
+  }
+  c.v+=Math.max(-9*dt,Math.min(3*dt,target-c.v))
+  c.d+=c.v*c.dir*dt-travel
+  if(c.x>4)c.d=Math.min(c.d,-6)
+  if(Math.abs(c.d)>322)c.d=c.x>4?-295:c.d-Math.sign(c.d)*644
+ }
+ if(p.distance>=total)finish()
 }
 function finish(){
  running=false;active=null;silence();world.finish()
