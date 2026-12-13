@@ -164,6 +164,7 @@ addEventListener('message',e=>{
   const t=mod(p.time+3*i+5*j+21*axis,42)
   return t<15?2:t<18?1:0
  }
+ const stopLine=11.8
  const bulbs=[0xff2929,0xffc300,0x12f997].map(color=>new T.MeshBasicMaterial({color}))
  const off=new T.MeshBasicMaterial({color:0x354351})
  const lens=new T.SphereGeometry(.31,12,8)
@@ -178,7 +179,7 @@ addEventListener('message',e=>{
     add(8.1,2.8,depth,.16,5.6,.16,0x384754)
     add(5.7,5.5,depth,5,.16,.16,0x384754)
     add(3.6,5,depth,2.4,.92,.34,0x182637)
-    add(3.6,.023,11.8,7,.025,.35,0xffffff)
+    add(3.6,.023,stopLine,7,.025,.35,0xffffff)
    })
    lights.add(post);post.rotation.y=dir*PI/2
    for(let n=0;n<3;n++){
@@ -252,7 +253,12 @@ addEventListener('message',e=>{
   const aligned=Math.cos(heading-dir*quarter)>.91
   // 進路口時記錄來向，出彎後持續檢查，允許駕駛修正角度和位置。
   if(!entry&&extent<=14&&forward< -9&&aligned){
-   entry={dir,legal:phase(cx/S,cz/S,dir%2)!==0,angle:heading}
+   entry={dir,legal:true,crossed:false,angle:heading}
+  }
+  // 等候時不鎖定燈色。以原來向越過停止線時的號誌為準，入內讓車不再重判。
+  if(entry&&!entry.crossed&&rx*dx[entry.dir]+rz*dz[entry.dir]>-stopLine){
+   entry.crossed=true
+   if(phase(cx/S,cz/S,entry.dir%2)===0)entry.legal=false
   }
   const contact=traffic.some(touches)
   if(contact){
@@ -263,7 +269,7 @@ addEventListener('message',e=>{
    const turn=mod(dir-entry.dir,4)
    const error=heading-dir*quarter
    const onRoad=offset>=.45&&offset<=6.75
-   if(count%3&&turn===count%3&&entry.legal&&heading>entry.angle&&
+   if(count%3&&turn===count%3&&entry.crossed&&entry.legal&&heading>entry.angle&&
       Math.cos(error)>=Math.cos(20*PI/180)&&forward>=7.2&&onRoad){
     entry=null;p.signal=0;d=dir;x=cx;z=cz;complete()
    }else if(extent>45||(!count%3&&extent>14)){
