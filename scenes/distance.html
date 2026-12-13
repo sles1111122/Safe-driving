@@ -40,7 +40,7 @@ body:has(#overlay:not([hidden])) #guide{display:none}
 <iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
 <header>第四關<b>距離與速度感知</b><div id="progress" role="progressbar" aria-label="已完成測驗" aria-valuemin="0" aria-valuemax="9"></div></header><button id="sound" hidden>喇叭開</button>
 <aside id="guide"><span id="laneHint">請保持在右側車道</span><span>與前車至少相隔 2 條白線，車速越快距離越長</span></aside>
-<footer>↑ 加速　↓ 煞車　← → 自由轉向　Z / X 方向燈　P 暫停　R 重來</footer>
+<footer>↑ 加速　↓ 煞車　← → 轉向，鬆開回正　Z / X 方向燈　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
 <small>第四關　／　直線跟車　·　3 種情境各 3 次</small>
 <h1>距離與速度感知</h1>
@@ -331,6 +331,6 @@ addEventListener('message',e=>{
   $('#sound').hidden=false;overlay.hidden=true;next();game.start(tick)
  }
 })
-frame.src='main.html?lesson=1&v=distanceCenter1'
+frame.src='main.html?lesson=1&v=distanceCenter2'
 </script>
 </html>

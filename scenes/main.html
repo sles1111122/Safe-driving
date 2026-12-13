@@ -402,7 +402,16 @@ function drive(dt){
  // 只有第四關啟用鬆鍵回正，保持自由變換車道。
  p.time+=dt
  p.yaw=clamp(p.yaw+input*dt*Math.min(1,p.v/3)*.46/(1+.065*p.v),-.65,.65)
- if(p.autoCenter&&!input)p.yaw*=Math.exp(-Math.min(3.8,p.v*.85)*dt)
+ if(p.autoCenter){
+  // 第四關鬆鍵後平順回到正前方，停止時不旋轉，重新轉向立即接手。
+  if(input||!p.yaw)p.centerTime=0
+  else if(p.v>0){
+   if(!p.centerTime)p.centerFrom=p.yaw
+   p.centerTime=(p.centerTime||0)+dt
+   const remaining=Math.max(0,1-p.centerTime/.32)
+   p.yaw=remaining?p.centerFrom*remaining*remaining:0
+  }
+ }
  p.steer=p.yaw/.65
  p.x=clamp(p.x+Math.sin(p.yaw)*p.v*dt,-edge-.06,edge+.06)
  const travel=Math.cos(p.yaw)*p.v*dt
