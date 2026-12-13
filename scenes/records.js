@@ -140,7 +140,10 @@ window.DrivingRecords=(()=>{
    const btn=document.createElement('button')
    btn.type='button';btn.textContent='下載事件明細 CSV';btn.style.margin='4px'
    btn.onclick=()=>download([run],game)
-   parent.append(btn)
+   const home=document.createElement('button')
+   home.type='button';home.textContent='回首頁看判定進度';home.style.margin='4px'
+   home.onclick=()=>location.assign('../')
+   parent.append(btn,home)
   }
   // 離開頁面前同步寫入。瀏覽器若強制終止，保留最近一次 in_progress 快照。
   addEventListener('pagehide',()=>{

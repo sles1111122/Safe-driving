@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 能力報告｜安全駕駛訓練平台</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f3fd;color:#212654;font:16px/1.65 system-ui;margin:0}
+main{max-width:990px;margin:auto;padding:26px 18px 56px}nav,header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+a,button{font:inherit;font-weight:650;color:#4646b5;text-decoration:none;cursor:pointer}
+button{border:none;background:#dedffd;padding:8px 14px;border-radius:12px}
+section,article,details{border-radius:22px;padding:22px;background:white;box-shadow:0 5px 15px #3431970a}
+section{margin-top:20px;color:white;background:linear-gradient(125deg,#272661,#5650ce)}
+h1,h2,p{margin:0 0 8px}h1{font-size:clamp(24px,5vw,34px)}h2{font-size:21px}
+#who,small{font-size:13px;opacity:.87}#summary{color:#fff3af;margin:12px 0 0;font-weight:600}
+#cards{margin:16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article{display:flex;flex-direction:column}strong{font-size:32px;color:#4746ba}strong small{font-weight:400}
+meter{width:100%;height:15px;margin:4px 0 14px;accent-color:#048a77}meter::-webkit-meter-optimum-value{background:#0d9e89}
+article p{color:#535775}article a{margin-top:auto}article small{display:block;margin-bottom:8px;color:#535775}
+.tip{border-left:3px solid #32bca7;padding-left:12px;margin:5px 0 15px;color:#242854}
+summary{cursor:pointer;font-weight:700}details{font-size:14px}footer{font-size:14px;color:#595c78;padding-top:16px}
+@media(max-width:680px){#cards{grid-template-columns:1fr}article{padding:18px}}
+@media print{nav,article a{display:none}article,details{break-inside:avoid}section,#summary{color:#212654;background:white}}
+</style>
+<main>
+<nav><a href="./">← 回到訓練平台</a><button onclick="print()" hidden>列印 / 儲存 PDF</button></nav>
+<section><h1>AI 能力報告</h1><div id="who"></div><p id="summary"></p></section>
+<div id="cards"></div>
+<details><summary>分數與練習建議怎麼產生？</summary>
+<p>本機規則型 AI v1 以同一匿名編號、階段與難度下，每關最近完成的完整測驗為準。分數四捨五入至整數，僅作遊戲練習參考。</p>
+<ul>
+<li>路口決策：安全通過率 × 100。</li>
+<li>危機瞬間：每九次扣除整場碰撞次數後的比例 × 70（最低 0），加上有效反應比例 × 30。平均時間只用有效樣本，沒有以毫秒快慢評分。提前、未反應或計時中斷會降低有效比例。</li>
+<li>精準駕駛挑戰：未碰撞任務比例 × 70，加上已記錄動作的正確打燈率 × 30。若無打燈資料，僅按無碰撞任務比例評分。</li>
+<li>距離與速度感知：全程沒有過近的情境比例 × 60，加上未碰撞情境比例 × 40。鳴笛後是否加速不列入分數。</li>
+</ul>
+<p>系統用模糊推論綜合失分程度與碰撞次數，選出優先練習的能力，再依事件紀錄給建議。權重為暫定設計，未經受測群體驗證，不能用來認定實際駕駛資格。原始成績不變。</p>
+</details>
+<footer>報告只在此瀏覽器產生。切換編號或標籤請至 <a href="records.html">測驗紀錄</a>。</footer>
+</main>
+<script src="scenes/records.js"></script><script src="assessment.js"></script>
+<script>
+const $=s=>document.querySelector(s)
+function element(tag,text,cls){
+ const node=document.createElement(tag);node.textContent=text
+ if(cls)node.className=cls
+ return node
+}
+Assessment.watch(()=>{
+ const {profile,cards,done,selected}=Assessment.read()
+ $('#who').textContent=Assessment.label(profile)
+ $('#cards').replaceChildren()
+ $('button').hidden=done!==4
+ if(done!==4){
+  const missing=Assessment.games.filter((g,i)=>!selected[i]).map(g=>g[1])
+  $('#summary').textContent='已完成 '+done+' / 4。請先完成'+missing.join('、')+'。'
+  return
+ }
+ const focus=[...cards].sort((a,b)=>b.priority-a.priority)[0]
+ const best=[...cards].sort((a,b)=>b.score-a.score)[0]
+ const strong=best.score>=85&&best!==focus?'「'+best.title+'」表現穩定。':''
+ $('#summary').textContent=focus.score===100?'四項都達到本次練習滿分。下次可用相同設定重測，觀察表現是否穩定。':strong+'建議先練「'+focus.title+'」。'+focus.tip
+ for(const item of cards){
+  const box=document.createElement('article'),top=document.createElement('header')
+  const score=element('strong',item.score);score.append(element('small',' / 100'))
+  top.append(element('h2',item.title),score)
+  const meter=document.createElement('meter');meter.max=100;meter.value=item.score;meter.setAttribute('aria-label',item.title)
+  const link=element('a','再練一次 →');link.href='scenes/'+item.key+'.html'
+  box.append(top,meter,element('p',item.facts),element('p',item.tip,'tip'),element('small','第 '+item.order+' 次測驗 · '+new Date(item.date).toLocaleString('zh-TW')),link)
+  $('#cards').append(box)
+ }
+})
+</script></html>
