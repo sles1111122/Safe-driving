@@ -35,12 +35,12 @@ header b{margin-left:15px}
 </style>
 <iframe id="world" tabindex="-1" title="第一人稱駕駛"></iframe>
 <header>第二關<b>危機瞬間</b><div id="progress" role="progressbar" aria-label="已完成測驗" aria-valuemin="0" aria-valuemax="6"></div></header><button id="sound" hidden>鈴聲開</button>
-<footer>↑ 加速　↓ 煞車　← → 轉向　P 暫停　R 重來</footer>
+<footer>自動巡航 50 km/h　按住 ↓ 或空白鍵煞車　P 暫停　R 重來</footer>
 <main id="overlay"><section id="card">
 <small>第二關　／　反應測驗</small>
 <h1>危機瞬間</h1>
-<p>全程六次測驗。沿同向車道行駛，建議維持時速 40～50 公里。留意路況，遇到危險請自行減速或安全避讓。</p>
-<p>途中可能有手機鈴聲，不用接聽。系統會記錄你首次按下煞車及轉向的時間，結束後可下載紀錄。</p>
+<p>全程六次測驗，車輛自動保持車道並加速至 50 km/h。按住 ↓ 或空白鍵持續煞車，按到停穩後繼續按住可保持靜止。放開就會逐漸回速。</p>
+<p>途中可能有手機鈴聲，不用接聽。系統會記錄反應時間與煞停距離，結束後可下載紀錄。</p>
 <button id="start" disabled>載入駕駛環境中…</button>
 </section></main>
 <script>
@@ -58,7 +58,7 @@ const route=order.map(kind=>{
  return {kind,at,delay:random(1.34,1.49),brakeAt:random(58,83),sideSpeed:random(1,1.4),runSpeed:random(2.5,2.85)}
 })
 let world,lead,lamps,active=null,running=false,context,muted=false
-let leadAt=18,leadSpeed=0,brakeUntil=0,nextRing=random(6,20),ringUntil=-1
+let leadAt=18,leadSpeed=0,brakeUntil=0,nextRing=random(6,20)
 const records=[],held=new Set(),tones=new Set()
 const tests=route.filter(q=>q.kind>=0)
 function progress(){
@@ -73,42 +73,19 @@ function complete(record){
  progress()
 }
 let collisions=0,blocked=false,leadSince=0,brakeEvent=null
-const retired=[]
-function changeLead(p,lane){
- // 新車先正常行駛。被超越的車留在原車道，離開視野才回收。
- const old=lead
- retired.push({car:old,at:leadAt,v:leadSpeed,lights:lamps,until:brakeUntil})
- lead=old.clone()
- lamps=lead.children.at(-1)
- lamps.visible=false
- world.scene.add(lead)
- leadSince=p.time
- leadAt=p.distance+Math.max(30,Math.min(55,p.v*1.65))
- leadSpeed=random(10,13)
- lead.position.set(lane,0,p.distance-leadAt)
- brakeUntil=0;brakeEvent=null
-}
-function lanes(p,dt){
- for(let i=retired.length-1;i>=0;i--){
-  const old=retired[i]
-  old.lights.visible=p.time<old.until
-  old.v=old.lights.visible?Math.max(0,old.v-10*dt):Math.min(22,old.v+3*dt)
-  old.at+=old.v*dt;old.car.position.z=p.distance-old.at
-  if(Math.abs(old.car.position.z)>160){
-   world.scene.remove(old.car);retired.splice(i,1)
-  }
- }
- const lane=p.x<3.6?1.8:5.4
- const switched=lane!==lead.position.x&&Math.abs(p.x-lane)<1.48
- if(p.x>0&&(switched||p.distance>leadAt+4.3)){
-  const candidate=retired.findIndex(o=>o.car.position.x===lane&&o.at-p.distance>6&&o.at-p.distance<48)
-  if(candidate<0)changeLead(p,lane)
-  else{
-   const [next]=retired.splice(candidate,1)
-   retired.push({car:lead,at:leadAt,v:leadSpeed,lights:lamps,until:brakeUntil})
-   lead=next.car;leadAt=next.at;leadSpeed=next.v;lamps=next.lights
-   brakeUntil=next.until;leadSince=p.time;brakeEvent=null
-  }
+// 本關接管縱向移動，所有距離都取自同一個模擬里程。
+const limit=50/3.6
+let speed=0,meters=0
+function cruiseStep(p,dt){
+ p.x=5.4;p.yaw=0;p.steer=0
+ const before=speed
+ speed=held.size?Math.max(0,speed-8.5*dt):Math.min(limit,speed+3.5*dt)
+ meters+=(before+speed)*dt/2
+ p.distance=meters;p.v=speed
+ world.updateCrossings(p)
+ const r=records.at(-1)
+ if(r&&r.pedalAt!=null&&!r.hit&&!r.paused&&r.stop==null&&before>0&&speed===0){
+  r.stop=meters-r.pedalAt
  }
 }
 function makeCar(i){
@@ -184,12 +161,12 @@ function layout(){
 // 鈴聲只依駕駛時間排程，和路口、危機抽籤無關。
 function silence(){
  for(const osc of tones)osc.stop()
- tones.clear();ringUntil=-1
+ tones.clear()
 }
 function phone(time){
  nextRing=time+random(17,35)
  if(!context||muted||context.state!=='running')return
- ringUntil=time+6.15
+
  const now=context.currentTime
  for(let i=0;i<32;i++){
   const osc=context.createOscillator(),gain=context.createGain()
@@ -211,12 +188,12 @@ $('sound').onclick=()=>{
 function onset(q,p){
  q.started=p.time
  const r={kind:q.kind,speed:Math.round(p.v*3.6),time:p.time,stamp:performance.now(),
-  brake:null,steer:null,pre:held.has('ArrowDown'),ring:p.time<ringUntil,hit:false,paused:false}
+  brake:null,pre:held.size>0,origin:p.distance,stop:null,pedalAt:null,hit:false,paused:false}
  q.record=r;records.push(r);active=r
 }
 function contact(q,p){
  if(blocked||q?.collided)return
- collisions++;blocked=true;running=false
+ collisions++;blocked=true;running=false;speed=0
  if(q){
   q.collided=true;q.record.hit=true;complete(q.record)
  }
@@ -224,7 +201,7 @@ function contact(q,p){
  held.clear();silence();world.finish()
  $('sound').hidden=true
  const label=q?.kind===2?'碰到行人':q?.kind===1?'與路口來車碰撞':'追撞前車'
- $('card').innerHTML='<small>駕駛已暫停</small><h1>'+label+'</h1><p>按「繼續」回到駕駛座，再按 ↑ 起步。</p><button id="resume">繼續</button>'
+ $('card').innerHTML='<small>駕駛已暫停</small><h1>'+label+'</h1><p>按「繼續」後車輛會自動重新起步。</p><button id="resume">繼續</button>'
  $('overlay').hidden=false
  $('resume').focus()
  $('resume').onclick=()=>{
@@ -236,7 +213,7 @@ function contact(q,p){
 }
 function traffic(q,p,dt){
  const d=q.at-p.distance
- // 換道延後急煞時，仍須結算已發生的測驗。
+
  if(q.record&&p.time-q.started>=4)complete(q.record)
  if(q.cleared||d>290||d< -160){q.person.visible=q.car.visible=false;return}
  // 每處都有相同的日常活動。車子駛近停止線，行人沿人行道走向街角。
@@ -248,7 +225,7 @@ function traffic(q,p,dt){
   11.4+Math.max(13,longitudinal*(3.28/q.runSpeed+.27)):
   Math.max(12,longitudinal*(q.delay+(p.x<3.6 ? .29 : 0)))
  const ready=q.kind!==0||(p.time-leadSince>=1.4&&p.v>2&&leadSpeed>3&&Math.abs(p.x-lead.position.x)<=1.82&&leadAt-p.distance>5)
- // 避免連續換道讓測驗消失，或把剛錯過的危機放到車後觸發。
+ // 尚未起步便通過觸發點時，保留測驗到下一處。
  if(q.kind>=0&&q.started==null&&d<14){
   const later={...q,at:route.at(-1).at+192,approach:null,car:makeCar(4),...walker()}
   later.car.visible=later.person.visible=false
@@ -285,7 +262,7 @@ function tick(dt){
  const p=world.player
  if(p.time>=nextRing)phone(p.time)
  if(route[first]&&p.distance-route[first].at>310){first++;layout()}
- lanes(p,dt)
+ cruiseStep(p,dt)
  for(const q of route){traffic(q,p,dt);if(blocked)return}
  const braking=p.time<brakeUntil
  const gap=leadAt-p.distance
@@ -300,27 +277,32 @@ function tick(dt){
   contact(brakeEvent&&p.time-brakeEvent.started<7?brakeEvent:null,p)
   return
  }
- if(records.length===tests.length&&records.every(r=>r.done))finish()
+ const last=records.at(-1)
+ if(records.length===tests.length&&records.every(r=>r.done)&&
+    !(held.size&&speed>0&&last.pedalAt!=null&&last.stop==null))finish()
 }
 function finish(){
  running=false;active=null;silence();world.finish()
  $('sound').hidden=true
  const rows=records.map(r=>{
-  const times=[r.brake,r.steer].filter(v=>v!==null)
-  const first=times.length?Math.min(...times):null
-  const note=r.paused?'暫停中斷':r.pre?'已在煞車':first===null?'未反應':'已反應'
-  return [names[r.kind],r.speed,r.ring?'有':'無',first??'—',r.brake??'—',r.steer??'—',note,r.hit?'碰撞':'未碰撞']
+  const note=r.paused?'暫停中斷':r.pre?'已在煞車':r.brake===null?'未反應':'已反應'
+  const valid=note==='已反應'
+  const reaction=valid?r.pedalAt-r.origin:null
+  const stopped=valid&&r.stop!=null
+  return [names[r.kind],r.speed,valid?r.brake:'—',valid?reaction.toFixed(1):'—',
+   stopped?r.stop.toFixed(1):'—',stopped?(reaction+r.stop).toFixed(1):'—',note,r.hit?'碰撞':'未碰撞']
  })
- const titles=['事件','時速 km/h','當下鈴聲','首次 ms','煞車 ms','轉向 ms','反應','結果']
- const valid=rows.filter(row=>row[6]==='已反應')
- const avg=valid.length?Math.round(valid.reduce((sum,row)=>sum+row[3],0)/valid.length)+' ms':'無有效樣本'
+ const titles=['事件','時速 km/h','反應 ms','反應距離 m','煞車距離 m','總停車距離 m','反應','結果']
+ const times=rows.filter(row=>row[6]==='已反應').map(row=>row[2])
+ const avg=times.length?Math.round(times.reduce((sum,t)=>sum+t,0)/times.length)+' ms':'無有效樣本'
+ const range=times.length?'最快 '+Math.min(...times)+' ms　·　最慢 '+Math.max(...times)+' ms':''
  const card=$('card')
  card.className='report'
  card.innerHTML='<small>第二關　／　駕駛紀錄</small><h1>平均首次反應　'+avg+'</h1>'+
-  '<p>有效反應 '+valid.length+' / '+rows.length+' 次　·　碰撞 '+collisions+' 次</p>'+
+  '<p>'+range+'</p><p>有效反應 '+times.length+' / '+rows.length+' 次　·　碰撞 '+collisions+' 次</p>'+
   '<div class="scroll"><table><thead><tr>'+titles.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
   rows.map(row=>'<tr>'+row.map(v=>'<td class="'+(v==='碰撞'?'hit':'')+'">'+v+'</td>').join('')+'</tr>').join('')+
-  '</tbody></table></div><p>從危險動作開始計時，記錄第一次新按下煞車或方向鍵。事件通過、碰撞或滿 4 秒即停止計時。事先煞車、暫停中斷及未反應不列入平均。轉向只代表操作，不代表成功避險。</p>'+
+  '</tbody></table></div><p>反應距離從危機開始算到按下煞車，煞車距離從首次按下算到停穩，包含中途放開滑行或回速的路程。兩者相加為總停車距離。未停穩或碰撞造成的停止不計煞停。提前煞車、暫停中斷或未反應不列入平均。數字為本遊戲模擬值。</p>'+
   '<nav><button id="retry">再開一次</button><button id="save">下載 CSV 紀錄</button></nav>'
  $('overlay').hidden=false
  $('retry').onclick=()=>location.reload()
@@ -336,31 +318,39 @@ function interrupted(){
  active=null;held.clear();silence()
 }
 function input(e){
- if(!running||e.repeat)return
+ if(!running)return
  const key=e.code
- if(key==='KeyP'||key==='Escape'){interrupted();return}
+ if(key==='KeyP'||key==='Escape'){
+  if(e.type==='keydown'&&!e.repeat)interrupted()
+  return
+ }
+ if(!['ArrowDown','Space','ArrowUp','ArrowLeft','ArrowRight','KeyX','KeyZ'].includes(key))return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(key!=='ArrowDown'&&key!=='Space')return
  if(e.type==='keyup'){held.delete(key);return}
- if(held.has(key))return
+ if(e.repeat||held.has(key)||$('world').contentDocument.querySelector('dialog').open)return
  held.add(key)
- if(!active)return
+ if(!active||active.pre||active.brake!==null)return
  const ms=Math.round(performance.now()-active.stamp)
  if(ms>4000)return
- if(key==='ArrowDown'&&active.brake===null)active.brake=ms
- if((key==='ArrowLeft'||key==='ArrowRight')&&active.steer===null)active.steer=ms
+ active.brake=ms;active.pedalAt=meters
 }
 window.addEventListener('message',e=>{
  if(e.source!==$('world').contentWindow||e.origin!==location.origin||e.data!=='driving-ready')return
  const win=e.source
  world=win.drivingScene
+ const original=win.onkeydown
+ win.onkeydown=e=>{if(["KeyP","KeyR"].includes(e.code))original(e)}
  init()
  for(const event of ['keydown','keyup']){
   win.addEventListener(event,input,true)
   window.addEventListener(event,key=>{
-   if(!running||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyP','KeyR','KeyZ','KeyX','Escape'].includes(key.code))return
+   if(!running||!['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyP','KeyR','KeyZ','KeyX','Escape'].includes(key.code))return
    key.preventDefault()
    win.dispatchEvent(new win.KeyboardEvent(event,{code:key.code,repeat:key.repeat}))
   })
  }
+ win.addEventListener('blur',()=>{if(running)interrupted()})
  window.addEventListener('blur',()=>{if(running&&document.activeElement!==$("world")){interrupted();world.pause()}})
  $('start').onclick=()=>{
   if(window.AudioContext){context=new AudioContext();context.resume()}
