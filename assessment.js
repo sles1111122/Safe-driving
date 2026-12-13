@@ -69,8 +69,8 @@ window.Assessment=(()=>{
    facts:'車距過短 '+times+' 次，共 '+secs.toFixed(2)+' 秒。碰撞 '+hits+' 次。'+(secs?'過近最久的情境是「'+worst.event_type+'」。':''),
    tip:hits?'前車煞車燈一亮就準備減速，避免等到車距明顯縮短才踩煞車。':secs?'車速提高時主動拉長間隔。即使後車鳴笛，也要先確認前方有足夠空間。':'持續依車速調整距離，前車放慢時提早鬆油門，保留煞停空間。'}
  }
- function read(){
-  const profile=DrivingRecords.profile(),runs=DrivingRecords.runs()
+ function read(profile=DrivingRecords.profile()){
+  const runs=DrivingRecords.runs()
   const selected=games.map(g=>latest(runs,profile,g))
   const done=selected.filter(Boolean).length
   const cards=done!==4?[]:selected.map((r,i)=>{
@@ -87,5 +87,14 @@ window.Assessment=(()=>{
   addEventListener('pageshow',render)
   addEventListener('storage',e=>{if(!e.key||e.key.startsWith('safe-driving.v1.'))render()})
  }
- return {games,read,label,watch}
+ // 後測只取同一人、同一難度的完整前測，不以訓練或後測補缺。
+ function pretestBaseline(){
+  const {profile,selected,cards,done}=read({...DrivingRecords.profile(),phase:'pre'})
+  if(done!==4)return null
+  const abilities=cards.map(({key,score,priority},i)=>({
+   game:key,score,priority,run_id:selected[i].run_id,ended_at:selected[i].ended_at
+  })).sort((a,b)=>b.priority-a.priority)
+  return {...profile,assessment_version:1,abilities}
+ }
+ return {games,read,label,watch,pretestBaseline}
 })()

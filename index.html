@@ -68,7 +68,7 @@ footer{margin-top:14px}
 <div id="next"></div><div id="profile"></div>
 <a id="open" href="assessment.html" hidden>查看 AI 能力報告</a>
 </section>
-<footer>建議使用電腦鍵盤操作，開啟音效體驗完整情境。<br><a style="all:revert;cursor:pointer;color:#454ad5" href="records.html">測驗紀錄與合併匯出</a></footer>
+<footer>建議使用電腦鍵盤操作，開啟音效體驗完整情境。<br><a style="all:revert;cursor:pointer;color:#454ad5" href="records.html">設定前後測、查看紀錄與匯出</a></footer>
 </main>
 <script src="scenes/records.js"></script>
 <script src="assessment.js"></script>
@@ -82,6 +82,7 @@ Assessment.watch(()=>{
   a.setAttribute('aria-label',Assessment.games[i][1]+(selected[i]?' 已完成':' 未完成'))
  })
  document.querySelector('#profile').textContent=Assessment.label(profile)
+ if(!profile.phase)document.querySelector("#profile").textContent+="。要建立後測基準，請先在下方設定前測。"
  document.querySelector('#next').textContent=done===4?'四項測驗已完成，能力報告已產生。':'再完成 '+(4-done)+' 項測驗，即可查看四項能力分數與練習建議。'
  document.querySelector('#open').hidden=done!==4
 })
