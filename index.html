@@ -4,19 +4,20 @@
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:48px 16px;color:#202450;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:linear-gradient(#35318d,#8164da 34%,#ff9dac 61%,#ffcd9a 70%,#42337b 70%)}
 #scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
-main,dialog{width:min(526px,100%);background:#fffeff;border:0;border-radius:32px;padding:38px 42px;text-align:center;box-shadow:0 22px 60px #22165f47,0 7px #dfdcff;color:inherit}
+main{width:min(526px,100%);background:#fffeff;border:0;border-radius:32px;padding:38px 42px;text-align:center;box-shadow:0 22px 60px #22165f47,0 7px #dfdcff;color:inherit}
 h1{font-size:clamp(21px,5.8vw,36px);margin:8px 0;letter-spacing:.04em;font-weight:900}
 p,footer{color:#67698b;font-size:16px;margin:0 0 28px;line-height:1.7}footer{font-size:14px;margin:30px 0 0}
-button{font:inherit;cursor:pointer;border:0;color:white;background:linear-gradient(110deg,var(--a),var(--b));border-radius:17px;width:100%;display:flex;align-items:center;gap:18px;padding:16px 22px;font-size:21px;font-weight:700;box-shadow:0 5px var(--c);transition:transform .15s;--a:#6264ec;--b:#454ad5;--c:#373ba8}
-button+button{margin-top:19px}button:hover{transform:translateY(-3px)}button:active{transform:translateY(3px)}button:focus-visible{outline:3px solid #272566;outline-offset:6px}
-nav button:first-child{--a:#ff6964;--b:#ee3959;--c:#c82a4a}
-nav button:nth-child(2){--a:#41aaff;--b:#3270ee;--c:#2156c8}
-nav button:last-child{--a:#20c6a0;--b:#029972;--c:#01755e}
-button svg{width:44px;height:44px;background:#ffffff30;border-radius:13px;padding:7px;fill:none;stroke:white;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-button:after{content:"";width:10px;height:10px;border:solid white;border-width:3px 3px 0 0;transform:rotate(45deg);margin-left:auto}
+a{text-decoration:none;font:inherit;cursor:pointer;border:0;color:white;background:linear-gradient(110deg,var(--a),var(--b));border-radius:17px;width:100%;display:flex;align-items:center;gap:18px;padding:16px 22px;font-size:21px;font-weight:700;box-shadow:0 5px var(--c);transition:transform .15s;--a:#6264ec;--b:#454ad5;--c:#373ba8}
+a+a{margin-top:19px}a:hover{transform:translateY(-3px)}a:active{transform:translateY(3px)}a:focus-visible{outline:3px solid #272566;outline-offset:6px}
+nav a:first-child{--a:#ff6964;--b:#ee3959;--c:#c82a4a}
+nav a:nth-child(2){--a:#41aaff;--b:#3270ee;--c:#2156c8}
+nav a:last-child{--a:#20c6a0;--b:#029972;--c:#01755e}
+a svg{width:44px;height:44px;background:#ffffff30;border-radius:13px;padding:7px;fill:none;stroke:white;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+a:after{content:"";width:10px;height:10px;border:solid white;border-width:3px 3px 0 0;transform:rotate(45deg);margin-left:auto}
 small{font:bold italic 16px Arial;opacity:.86;margin-right:12px}
-dialog{width:min(440px,92%)}dialog::backdrop{background:#171345aa;backdrop-filter:blur(5px)}dialog button{font-size:16px;justify-content:center;display:block}dialog button:after{display:none}h2{margin-top:0}
-@media(max-width:550px){main,dialog{padding:28px 18px}button{font-size:17px;gap:10px;padding:13px}small{margin-right:6px}footer{font-size:13px}}
+@media(max-width:550px){main{padding:28px 18px}a{font-size:17px;gap:10px;padding:13px}small{margin-right:6px}footer{font-size:13px}}
+@media(max-height:800px){body{padding-block:18px}main{padding-block:20px}main>svg{height:60px}nav a{padding-block:9px}p{margin-bottom:14px}footer{margin-top:18px}}
+@media(max-width:380px){nav a{font-size:15px;padding:10px;gap:7px}a svg{width:36px;height:36px}}
 </style>
 <svg id="scene" viewBox="0 0 1500 900" preserveAspectRatio="none" aria-hidden="true">
 <defs>
@@ -45,45 +46,11 @@ dialog{width:min(440px,92%)}dialog::backdrop{background:#171345aa;backdrop-filte
 <circle cx="34" cy="48" r="7" fill="white"/><circle cx="90" cy="48" r="7" fill="white"/><path d="M51 49Q62 59 73 49" fill="none" stroke-linecap="round"/></g></svg>
 <h1>安全駕駛訓練平台</h1><p>選擇一項挑戰，準備出發！</p>
 <nav aria-label="訓練項目">
-<button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M2 10h7m6 0h7M12 15v7"/></svg><span><small>01</small>基本駕駛訓練</span></button>
-<button><svg viewBox="0 0 24 24"><path d="M5 21v-8q0-6 6-6h10m-6-5 6 5-6 6" stroke-width="3"/></svg><span><small>02</small>轉彎訓練</span></button>
-<button><svg viewBox="0 0 24 24"><path d="M1 12Q12-5 23 12Q12 29 1 12Z"/><circle cx="12" cy="12" r="4"/></svg><span><small>03</small>認知能力測驗</span></button>
-</nav><footer id="progress">完成挑戰後，這裡會顯示你的通關進度</footer></main>
-<dialog aria-labelledby="title"><h2 id="title"></h2><p id="question"></p><div id="choices"></div><button style="margin-top:20px;background:none;color:#565980;box-shadow:none" onclick="this.closest('dialog').close()">返回首頁</button></dialog>
-<script>
-const tasks=[
-['下雨時路面濕滑，跟車距離該怎麼調整？','拉長距離','維持原本距離',0,'濕滑路面會增加煞停距離，應減速並拉長車距。'],
-['右轉時，行人正在穿越你要進入的道路，該怎麼做？','從行人前方慢慢通過','停車讓行人先通過',1,'轉彎前要留意視線死角，停讓行人並確認安全後再前進。'],
-['路邊停著一排汽車，突然有球滾到路中央。最需要注意什麼？','可能有人從車縫跑出來','球會滾到哪裡',0,'球後面可能有追球的人，應立即減速並準備停車。']
-]
-const modal=document.querySelector('dialog'),options=document.querySelector('#choices'),promptText=document.querySelector('#question')
-let passed=new Set()
-try{passed=new Set(JSON.parse(localStorage.safeDriving))}catch{}
-function update(){
- if(passed.size)document.querySelector('#progress').textContent='已通關 '+passed.size+' / 3'+(passed.size===3?'　恭喜完成所有挑戰！':'')
- document.querySelectorAll('small').forEach((el,i)=>{if(passed.has(i))el.textContent='✓'})
-}
-update()
-document.querySelectorAll('nav button').forEach((entry,i)=>entry.onclick=()=>{
- const [q,a,b,key,why]=tasks[i]
- document.querySelector('#title').textContent=entry.querySelector('span').lastChild.textContent
- function ask(){
- promptText.textContent=q
- options.replaceChildren()
- ;[a,b].forEach((label,n)=>{
- const btn=document.createElement('button')
- btn.textContent=label
- btn.onclick=()=>{
- const ok=n===key
- if(ok){passed.add(i);update();try{localStorage.safeDriving=JSON.stringify([...passed])}catch{}}
- promptText.textContent=(ok?'答對了！':'再想想。')+why
- options.replaceChildren()
- if(!ok){btn.textContent='再試一次';btn.onclick=ask;options.append(btn)}
- modal.querySelector('button').focus()
- }
- options.append(btn)
- })
- }
- ask();modal.showModal()
-})
-</script></html>
+<a href="scenes/decision.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21v-8q0-6 6-6h10m-6-5 6 5-6 6"/></svg><span><small>01</small>路口決策</span></a>
+<a href="scenes/reaction.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg><span><small>02</small>危機瞬間</span></a>
+<a href="scenes/control.html"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M2 10h7m6 0h7M12 15v7"/></svg><span><small>03</small>精準駕駛挑戰</span></a>
+<a href="scenes/distance.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 14l5-6M5 12h1M12 5v1"/><circle cx="12" cy="14" r="1"/></svg><span><small>04</small>距離與速度感知</span></a>
+</nav>
+<footer>建議使用電腦鍵盤操作，開啟音效體驗完整情境。</footer>
+</main>
+</html>
