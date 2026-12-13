@@ -93,6 +93,41 @@ addEventListener('message',e=>{
  const lateral=a=>-(a.x-x)*dz[d]+(a.z-z)*dx[d]
  const inLane=lane=>traffic.filter(a=>a.dir===d&&Math.abs(lateral(a)-lane)<.1)
  const ahead=lane=>inLane(lane).filter(a=>along(a)>0).sort((a,b)=>along(a)-along(b))[0]
+ // 標記跟著指定車輛移動，不因其他車靠近而切換。
+ const badge=document.createElement('canvas')
+ badge.width=384;badge.height=144
+ const pen=badge.getContext('2d')
+ pen.fillStyle='#ffdb49'
+ pen.beginPath();pen.roundRect(4,4,376,100,28);pen.fill()
+ pen.beginPath();pen.moveTo(155,100);pen.lineTo(192,143);pen.lineTo(229,100);pen.fill()
+ pen.fillStyle='#112940';pen.font='bold 62px sans-serif';pen.textAlign='center'
+ pen.fillText('超車目標',192,77)
+ const marker=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(badge),fog:false,depthWrite:false}))
+ root.add(marker)
+ function designate(){
+  if(target||count>=9||count%3)return
+  let car=ahead(outer)
+  if(!car||along(car)>48){
+   // 僅調用遠處的車，避免把近處車流移走。
+   const origin=point(pose.x,pose.z,d,0,outer-lateral(pose))
+   const candidate=point(origin.x,origin.z,d,30,0)
+   const far=inLane(outer).sort((a,b)=>Math.abs(along(b))-Math.abs(along(a)))[0]
+   const gap=mod(-(candidate.x*dx[d]+candidate.z*dz[d])+S/2,S)-S/2
+   if(far&&Math.abs(along(far))>100&&Math.abs(gap)>16){
+    car=far;Object.assign(car,candidate)
+    car.body.position.set(car.x,0,car.z)
+   }
+  }
+  if(car)target={car}
+ }
+ function showTarget(){
+  marker.visible=!!target&&along(target.car)>0
+  if(!marker.visible)return
+  const car=target.car
+  const width=Math.max(1.8,along(car)*.145)
+  marker.scale.set(width,width*.375,1)
+  marker.position.set(car.x,1.85+width*.1875,car.z)
+ }
  function progress(){
   $('#score').textContent=count+' / 9'
   $('nav').innerHTML=Array.from({length:9},(_,i)=>'<i class="'+(i<count?'done':i===count?'now':'')+'"></i>').join('')
@@ -131,41 +166,45 @@ addEventListener('message',e=>{
  }
  const bulbs=[0xff2929,0xffc300,0x12f997].map(color=>new T.MeshBasicMaterial({color}))
  const off=new T.MeshBasicMaterial({color:0x354351})
- const lens=new T.SphereGeometry(.26,12,8)
+ const lens=new T.SphereGeometry(.31,12,8)
  for(const tile of tiles){
   tile.lamps=[]
   const lights=tile.lights=new T.Group()
   tile.t.add(lights)
   for(let dir=0;dir<4;dir++){
-   const post=batch(add=>{
-    add(8.1,2.8,-10,.16,5.6,.16,0x384754)
-    add(5.7,5.5,-10,5,.16,.16,0x384754)
-    add(3.6,5,-10,2.25,.86,.34,0x182637)
-    add(3.6,.023,11.8,7,.025,.35,0xffffff)
-   })
-   lights.add(post);post.rotation.y=dir*PI/2
-   for(let n=0;n<3;n++){
-    const lamp=new T.Mesh(lens,off)
-    lamp.position.set(2.9+n*.7,5,-9.81);post.add(lamp)
-    tile.lamps.push({lamp,n,axis:dir%2})
+   for(const depth of [11.8,-10]){
+    const post=batch(add=>{
+     add(8.1,2.8,depth,.16,5.6,.16,0x384754)
+     add(5.7,5.5,depth,5,.16,.16,0x384754)
+     add(3.6,5,depth,2.4,.92,.34,0x182637)
+     if(depth>0)add(3.6,.023,depth,7,.025,.35,0xffffff)
+    })
+    lights.add(post);post.rotation.y=dir*PI/2
+    for(let n=0;n<3;n++){
+     const lamp=new T.Mesh(lens,off)
+     lamp.position.set(2.85+n*.75,5,depth+.2);post.add(lamp)
+     tile.lamps.push({lamp,n,axis:dir%2})
+    }
    }
   }
  }
  function flow(dt){
   for(const a of traffic){
-   a.x=pose.x+wrap(a.x-pose.x);a.z=pose.z+wrap(a.z-pose.z)
+   if(Math.abs(a.x-pose.x)>1.5*S)a.x=pose.x+wrap(a.x-pose.x)
+   if(Math.abs(a.z-pose.z)>1.5*S)a.z=pose.z+wrap(a.z-pose.z)
    const i=Math.round(a.x/S),j=Math.round(a.z/S)
    a.key=i+','+j; a.light=phase(i,j,a.dir%2)
    a.gap=(i*S-a.x)*dx[a.dir]+(j*S-a.z)*dz[a.dir]
   }
   const busy=new Map()
-  for(const a of traffic)if(Math.abs(a.gap)<14)busy.set(a.key,a.dir%2)
+  for(const a of traffic)if(Math.abs(a.gap)<14-1e-6)busy.set(a.key,a.dir%2)
   for(const a of traffic){
    const u=dx[a.dir],v=dz[a.dir]
    let step=a.speed*dt
-   if(a.gap>=14&&a.gap<16){
+   // 容許座標換算的浮點誤差，停線前的車每一幀都要重新確認燈號。
+   if(a.gap>=14-1e-6&&a.gap-step<=14){
     if(a.light!==2||
-      (busy.has(a.key)&&busy.get(a.key)!==a.dir%2))step=Math.min(step,a.gap-14)
+      (busy.has(a.key)&&busy.get(a.key)!==a.dir%2))step=Math.max(0,a.gap-14)
     else busy.set(a.key,a.dir%2)
    }
    function follow(b,space){
@@ -226,7 +265,7 @@ addEventListener('message',e=>{
    const onRoad=offset>=.45&&offset<=6.75
    if(count%3&&turn===count%3&&entry.legal&&heading>entry.angle&&
       Math.cos(error)>=Math.cos(20*PI/180)&&forward>=7.2&&onRoad){
-    entry=null;p.signal=0;complete()
+    entry=null;p.signal=0;d=dir;x=cx;z=cz;complete()
    }else if(extent>45||(!count%3&&extent>14)){
     if(turn)target=null
     entry=null
@@ -238,18 +277,15 @@ addEventListener('message',e=>{
   }
   if(contact||count%3||entry||extent<=14||d!==dir)return
   const lane=lateral(pose)
-  if(target&&(Math.abs(along(target.car))>300||Math.abs(lateral(target.car)-outer)>1))target=null
+  if(target&&(along(target.car)>135||(!target.inside&&along(target.car)<-8)||along(target.car)<-160||Math.abs(lateral(target.car)-outer)>1))target=null
   if(lane>=3.6&&lane<7.2){
    if(target?.passed&&along(target.car)<-8&&p.signal===1&&lane>=4.3&&aligned){
     p.signal=0;complete();return
    }
-   if(p.signal===-1&&!target){
-    const car=ahead(outer)
-    if(car&&along(car)<90)target={car}
-   }
+   if(target&&p.signal===-1&&along(target.car)>0)target.signaled=true
   }
   if(target&&lane>0&&lane<3.6){
-   if(!target.inside&&along(target.car)>0){
+   if(!target.inside&&(target.signaled||p.signal===-1)&&along(target.car)>0){
     target.inside=true
     if(p.signal===-1)p.signal=0
    }
@@ -273,7 +309,7 @@ addEventListener('message',e=>{
   pose.x-=Math.sin(heading+delta/2)*ds
   pose.z-=Math.cos(heading+delta/2)*ds
   heading+=delta
-  assess();render()
+  assess();designate();showTarget();render()
  }
  progress();game.start(tick);tick(0)
 })
