@@ -6,10 +6,12 @@
 <style>
 body{margin:0;background:#10273e;color:white;font:600 clamp(14px,1.25vw,21px)/1.5 system-ui}
 iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
-section,aside,dialog{position:fixed;background:#0c263eee;border:1px solid #ffffff55;border-radius:18px;padding:12px 20px;box-shadow:0 6px 24px #10273e20;pointer-events:none}
+section,aside,footer,dialog{position:fixed;background:#0c263eee;border:1px solid #ffffff55;border-radius:18px;padding:12px 20px;box-shadow:0 6px 24px #10273e20;pointer-events:none}
 section{top:2vh;left:1.4vw}b{color:#74efda}nav{display:flex;gap:5px;margin-top:8px}
 i{background:#ffffff44;flex:1;height:6px;border-radius:8px}i.done{background:#74efda}i.now{background:white}
-aside{left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:90vw}
+aside,footer{left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:90vw}
+footer{bottom:2vh;font:500 clamp(11px,1.2vw,16px)/1.5 system-ui;padding:9px 16px;text-wrap:balance}
+footer span{display:inline-block;margin:0 .55em}
 aside{top:15%;font-size:1.05em}
 dialog{color:white;text-align:center;pointer-events:auto;padding:32px}dialog::backdrop{background:#10273e88}
 button{font:inherit;background:#74efda;border:none;padding:10px 24px;border-radius:12px;color:#103047;cursor:pointer}
@@ -18,6 +20,7 @@ button{font:inherit;background:#74efda;border:none;padding:10px 24px;border-radi
 <iframe id="world" title="駕駛座"></iframe>
 <section>第三關　<b>精準駕駛挑戰</b>　<span id="score"></span><nav></nav></section>
 <aside><b id="task"></b></aside>
+<footer><span>↑ 加速</span><span>↓ 煞車</span><span>← → 轉向</span><span>Z / X 左右方向燈</span><span>P 暫停</span><span>R 重來</span></footer>
 
 <dialog><b>第三關完成</b><h2>精準駕駛挑戰 9 / 9</h2><p>超車、左轉、路口迴轉各完成 3 次</p><button onclick="location.reload()">再練一次</button></dialog>
 <script>
@@ -208,9 +211,9 @@ addEventListener('message',e=>{
   const offset=-rx*dz[dir]+rz*dx[dir]
   const forward=rx*dx[dir]+rz*dz[dir]
   const aligned=Math.cos(heading-dir*quarter)>.91
-  if(!entry&&extent<=14&&forward< -10&&aligned){
-   entry={dir,inner:offset>0&&offset<3.6,
-    legal:phase(cx/S,cz/S,dir%2)!==0,signal:p.signal===-1,angle:heading}
+  // 進路口時記錄來向，出彎後持續檢查，允許駕駛修正角度和位置。
+  if(!entry&&extent<=14&&forward< -9&&aligned){
+   entry={dir,legal:phase(cx/S,cz/S,dir%2)!==0,angle:heading}
   }
   const contact=traffic.some(touches)
   if(contact){
@@ -218,14 +221,14 @@ addEventListener('message',e=>{
    target=null
   }
   if(entry){
-   if(forward<0&&dir===entry.dir&&p.signal===-1)entry.signal=true
-   if(extent>14){
-    const turn=mod(dir-entry.dir,4)
+   const turn=mod(dir-entry.dir,4)
+   const error=heading-dir*quarter
+   const onRoad=offset>=.45&&offset<=6.75
+   if(count%3&&turn===count%3&&entry.legal&&heading>entry.angle&&
+      Math.cos(error)>=Math.cos(20*PI/180)&&forward>=7.2&&onRoad){
+    entry=null;p.signal=0;complete()
+   }else if(extent>45||(!count%3&&extent>14)){
     if(turn)target=null
-    if(count%3&&turn===count%3&&entry.inner&&entry.legal&&entry.signal&&
-       heading>entry.angle&&aligned&&forward>13&&offset>.2&&offset<7.1){
-     p.signal=0;complete()
-    }
     entry=null
    }
   }
@@ -253,12 +256,20 @@ addEventListener('message',e=>{
    if(target.inside&&along(target.car)<-12)target.passed=true
   }
  }
+ let steering=0,pressTime=0,previous=0
  function tick(dt){
-  p.x=p.yaw=0;p.steer=held
+  pressTime=held&&held===previous?pressTime+dt:0
+  previous=held
+  steering+=(held-steering)*(1-Math.exp(-dt/(held ? .1 : .055)))
+  p.x=p.yaw=0;p.steer=steering
   flow(dt)
   // 低速時轉彎半徑較小。鬆鍵後保持當前航向，油門、煞車仍由主場景處理。
   const ds=p.v*dt
-  const delta=-held*ds/(3.25+.065*p.v*p.v)
+  // 短按沿用第一關的轉向速率，持續按住才逐漸加大轉向幅度。
+  const gentle=Math.min(1,p.v/3)*.46/(1+.065*p.v)
+  const tight=p.v/(3.25+.065*p.v*p.v)
+  const t=Math.min(1,pressTime/.55)
+  const delta=-steering*dt*(gentle+(tight-gentle)*t*t*(3-2*t))
   pose.x-=Math.sin(heading+delta/2)*ds
   pose.z-=Math.cos(heading+delta/2)*ds
   heading+=delta
