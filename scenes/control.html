@@ -30,7 +30,7 @@ th{color:#74efda}#result p{font-size:.87em;color:#c5d7e8}
 
 <dialog id="crash"><b>發生碰撞</b><p>繼續後將回到碰撞前，保留已完成的任務。</p><button id="resume">繼續</button></dialog>
 <dialog id="result"><b>第三關完成</b><h2>精準駕駛挑戰 6 / 6</h2><table id="report"></table><p>最小淨距為兩車車身間距。行進中打燈則計算至開始轉向的時間，未打燈以 — 表示。</p><button id="download">下載 CSV</button><button onclick="location.reload()">再練一次</button></dialog>
-<script src="records.js?v=delete1"></script><script src="../assessment.js"></script>
+<script src="sensors.js?v=1"></script><script src="records.js?v=usb1"></script><script src="../assessment.js"></script>
 <script>
 const logbook=DrivingRecords.create("control",6)
 const $=s=>document.querySelector(s), frame=$('#world')
@@ -362,7 +362,7 @@ addEventListener('message',e=>{
    if(phase(cx/S,cz/S,entry.dir%2)===0)entry.legal=false
   }
   if(entry){
-   if(count%3&&p.v>.05&&(held===-1||heading-entry.angle>.06))attempt??={}
+   if(count%3&&p.v>.05&&((held||DrivingSensors.turn)<0||heading-entry.angle>.06))attempt??={}
    if(count%3&&attempt)measure(attempt,-1)
    const turn=mod(dir-entry.dir,4)
    const error=heading-dir*quarter
@@ -381,7 +381,7 @@ addEventListener('message',e=>{
   }
   if(count%3||!target||d!==dir)return
   const lane=lateral(pose),gap=along(target.car)
-  if(!attempt&&p.v>.05&&(held===-1||lane<3.6))attempt={}
+  if(!attempt&&p.v>.05&&((held||DrivingSensors.turn)<0||lane<3.6))attempt={}
   if(attempt)measure(attempt,-1)
   if(gap>135||gap< -340||Math.abs(lateral(target.car)-outer)>1){
    target=null;attempt=null;return
@@ -392,7 +392,7 @@ addEventListener('message',e=>{
   if(gap<=-game.vehicleSize.length&&lane<3.6)target.passed=true
   if(gap>0)target.passed=false
   if(!target.passed)return
-  if(p.v>.05&&(held===1||lane>=3.6))measure(attempt,1)
+  if(p.v>.05&&((held||DrivingSensors.turn)>0||lane>=3.6))measure(attempt,1)
   if(entry||extent<=14)return
   const error=heading-d*quarter
   const halfWidth=.9*Math.abs(Math.cos(error))+2.15*Math.abs(Math.sin(error))
@@ -400,9 +400,11 @@ addEventListener('message',e=>{
  }
  let steering=0,pressTime=0,previous=0
  function tick(dt){
-  pressTime=held&&held===previous?pressTime+dt:0
-  previous=held
-  steering+=(held-steering)*(1-Math.exp(-dt/(held ? .1 : .055)))
+  const input=held||DrivingSensors.turn
+  const sign=Math.sign(input)
+  pressTime=sign&&sign===previous?pressTime+dt:0
+  previous=sign
+  steering+=(input-steering)*(1-Math.exp(-dt/(input ? .1 : .055)))
   p.x=p.yaw=0;p.steer=steering
   flow(dt)
   // 低速時轉彎半徑較小。鬆鍵後保持當前航向，油門、煞車仍由主場景處理。
@@ -425,6 +427,6 @@ addEventListener('message',e=>{
  logbook.listen(win);beginTask()
  progress();game.start(tick);tick(0)
 })
-frame.src='main.html?lesson=1&v=width2'
+frame.src='main.html?lesson=1&usb=1&v=width2'
 </script>
 </html>

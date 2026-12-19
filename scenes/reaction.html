@@ -43,7 +43,7 @@ header b{margin-left:15px}
 <p>途中可能有手機鈴聲，不用接聽。系統會記錄煞車反應時間和碰撞結果，結束後可下載紀錄。</p>
 <button id="start" disabled>載入駕駛環境中…</button>
 </section></main>
-<script src="records.js?v=delete1"></script><script src="../assessment.js"></script>
+<script src="sensors.js?v=1"></script><script src="records.js?v=usb1"></script><script src="../assessment.js"></script>
 <script>
 const logbook=DrivingRecords.create("reaction",9)
 const $=id=>document.getElementById(id)
@@ -99,7 +99,8 @@ let speed=0,meters=0
 function cruiseStep(p,dt){
  p.x=5.4;p.yaw=0;p.steer=0
  const before=speed
- speed=held.size?Math.max(0,speed-8.5*dt):Math.min(limit,speed+3.5*dt)
+ const force=held.size?8.5:DrivingSensors.brake
+ speed=force?Math.max(0,speed-force*dt):Math.min(limit,speed+3.5*dt)
  meters+=(before+speed)*dt/2
  p.distance=meters;p.v=speed
  world.updateCrossings(p)
@@ -233,7 +234,7 @@ $('sound').onclick=()=>{
 }
 function onset(q,p){
  q.started=p.time
- const r={time:p.time,stamp:performance.now(),brake:null,pre:held.size>0,hit:false,paused:false}
+ const r={time:p.time,stamp:performance.now(),brake:null,pre:held.size>0||DrivingSensors.brake>0,hit:false,paused:false}
  r.event=logbook.begin(['前車急煞','路口車輛衝出','行人突然衝出'][q.kind],
   {pre_brake:r.pre,response_key:'ArrowDown|Space',side:q.kind===2?q.from:null})
  q.record=r;records.push(r);active=r
@@ -380,6 +381,15 @@ function input(e){
  if(e.type==='keyup'){held.delete(key);return}
  if(e.repeat||held.has(key)||$('world').contentDocument.querySelector('dialog').open)return
  held.add(key)
+ recordBrake()
+}
+let pedal=false
+addEventListener('sensorinput',()=>{
+ const pressed=DrivingSensors.brake>0
+ if(pressed&&!pedal&&running&&!$('world').contentDocument.querySelector('dialog')?.open)recordBrake()
+ pedal=pressed
+})
+function recordBrake(){
  if(!active||active.pre||active.brake!==null)return
  const ms=Math.round(performance.now()-active.stamp)
  if(ms>4000)return
@@ -409,5 +419,5 @@ window.addEventListener('message',e=>{
   logbook.start();running=true;world.start(tick)
  }
 })
-$('world').src='main.html?lesson=1&v=width2'
+$('world').src='main.html?lesson=1&usb=1&v=width2'
 </script></html>

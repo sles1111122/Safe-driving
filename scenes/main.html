@@ -396,9 +396,11 @@ window.onkeydown=e=>{
 const clamp=T.MathUtils.clamp
 function drive(dt){
  const p=player,brake=keys.has('ArrowDown'),gas=keys.has('ArrowUp')
- const accel=brake?-8.5:gas?4.4:-.55
+ const sensor=window.drivingScene?.sensor
+ const accel=brake?-8.5:sensor?.brake?-sensor.brake:gas?4.4:-.55
  p.v=Math.max(0,p.v+(accel-.0021*p.v*p.v)*dt)
- const input=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
+ const manual=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
+ const input=manual||sensor?.turn||0
  // 只有第四關啟用鬆鍵回正，保持自由變換車道。
  p.time+=dt
  p.yaw=clamp(p.yaw+input*dt*Math.min(1,p.v/3)*.46/(1+.065*p.v),-.65,.65)
@@ -412,7 +414,7 @@ function drive(dt){
    p.yaw=remaining?p.centerFrom*remaining*remaining:0
   }
  }
- p.steer=p.yaw/.65
+ p.steer=sensor?.live&&!manual?sensor.turn:p.yaw/.65
  p.x=clamp(p.x+Math.sin(p.yaw)*p.v*dt,-edge-.06,edge+.06)
  const travel=Math.cos(p.yaw)*p.v*dt
  p.distance+=travel
@@ -490,7 +492,7 @@ if(window.parent!==window&&new URLSearchParams(location.search).get('lesson')===
   if(e.code==='KeyR'){parent.location.reload();return}
   if(mode!=='finished')down(e)
  }
- window.drivingScene={vehicleSize,T,scene,front,player,crossings,cars,batch,updateCrossings,
+ window.drivingScene={sensor:parent.DrivingSensors,vehicleSize,T,scene,front,player,crossings,cars,batch,updateCrossings,
   start(fn){lessonTick=fn;setMode('drive')},
   finish(){keys.clear();player.v=0;mode='finished'},
   clearInput(){keys.clear()},

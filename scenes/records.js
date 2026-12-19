@@ -117,10 +117,14 @@ window.DrivingRecords=(()=>{
    run.events.push(current);clock=null;extras=snapshot;save()
    return current
   }
+  function sensorHeld(key){
+   const s=window.DrivingSensors
+   return key==='ArrowDown'?s?.brake>0:game!=='reaction'&&key==='ArrowLeft'?s?.turn<0:false
+  }
   function cue(key){
    if(!current||current.response_key)return
    current.response_key=key
-   current.response_status=held.has(key)?'early':'pending'
+   current.response_status=held.has(key)||sensorHeld(key)?'early':'pending'
    clock=performance.now();save()
   }
   function pause(){
@@ -129,17 +133,29 @@ window.DrivingRecords=(()=>{
     current.response_status='interrupted';clock=null;save()
    }
   }
+  function markDevice(source){
+   device=!device||device===source?source:'mixed'
+   if(run&&run.input_device!==device){run.input_device=device;save()}
+  }
   function listen(win){
+   const sensorInput=()=>{
+    const s=window.DrivingSensors
+    if(!s||win.document.querySelector('dialog')?.open)return
+    if(s.brake||(game!=='reaction'&&s.turn))markDevice('sensor')
+    if(current&&sensorHeld(current.response_key))respond(current.response_key)
+   }
+   window.addEventListener('sensorinput',sensorInput)
+   sensorInput()
    const input=e=>{
     if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyX','KeyZ'].includes(e.code))return
     if(e.type==='keyup'){held.delete(e.code);return}
     if(e.repeat||win.document.querySelector('dialog')?.open)return
     held.add(e.code)
-    if(e.isTrusted){
-     device='keyboard'
-     if(run&&!run.input_device){run.input_device=device;save()}
-    }
-    if(clock!==null&&current?.response_status==='pending'&&current.response_key===e.code){
+    if(e.isTrusted)markDevice('keyboard')
+    respond(e.code)
+   }
+   function respond(code){
+    if(clock!==null&&current?.response_status==='pending'&&current.response_key===code){
      const delta=performance.now()-clock
      current.response_status=delta>0?'valid':'unresolved'
      current.reaction_ms=delta>0?delta:null
