@@ -2,7 +2,7 @@
 window.DrivingSensors=(()=>{
  const state={brake:0,turn:0,live:false}
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
- let center=410,port,reader,watchdog,closing=false,last
+ let center=400,port,reader,watchdog,closing=false,last
  const box=document.createElement('div')
  box.style.cssText='position:fixed;right:1.5vw;top:12vh;z-index:99;background:#10253bea;color:white;border-radius:12px;padding:5px 8px;font:13px/1.5 system-ui;max-width:240px'
  box.innerHTML='<button type="button">連接 micro:bit</button><button type="button" hidden>校正中心</button><div role="status"></div><div></div>'
@@ -25,7 +25,7 @@ window.DrivingSensors=(()=>{
   if(![P3,P4].every(v=>Number.isInteger(v)&&v>=0&&v<=1023))return
   last={P3,P4}
   const pressure=Math.min(800,P3),offset=clamp(P4,20,800)-center
-  const turn=Math.sign(offset)*Math.max(0,Math.abs(offset)-8)/((offset<0?center-20:800-center)-8)
+  const turn=offset< -50?(offset+50)/(center-70):offset>50?(offset-50)/(750-center):0
   const brake=pressure<100?0:pressure<450?4.25:8.5
   update(brake,turn,true)
   zero.hidden=false;status.textContent=''
@@ -36,7 +36,7 @@ window.DrivingSensors=(()=>{
  zero.onclick=()=>{
   if(!last)return
   if(last.P4<100||last.P4>720){status.textContent='請先將方向盤轉回中央';return}
-  center=last.P4;sample(last);zero.blur()
+  center=last.P4>=350&&last.P4<=450?400:last.P4;sample(last);zero.blur()
  }
  function stop(){
   closing=true;reset('');connect.disabled=true
