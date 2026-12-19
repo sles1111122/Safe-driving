@@ -29,7 +29,7 @@ button{color:white;background:#007963;border:1px solid #68d6bc;border-radius:12p
 <div id="feedback" role="status" hidden></div>
 <footer>沿右側車道直行　 ↑ 加速　 ↓ 煞車　 ← → 轉向　 P 暫停　 R 重來</footer>
 <div id="summary" hidden></div>
-<script src="sensors.js?v=3"></script><script src="records.js?v=usb1"></script><script src="../assessment.js"></script>
+<script src="sensors.js?v=4"></script><script src="records.js?v=usb1"></script><script src="../assessment.js"></script>
 <script>
 const logbook=DrivingRecords.create("decision",9)
 const $=id=>document.getElementById(id)
@@ -199,5 +199,5 @@ window.addEventListener('message',e=>{
  })
  document.addEventListener('visibilitychange',()=>{if(document.hidden)world.pause()})
 })
-$('world').src='main.html?lesson=1&usb=1&v=width2'
+$('world').src='main.html?lesson=1&usb=4&v=width2'
 </script></html>

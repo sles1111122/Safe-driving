@@ -455,7 +455,8 @@ function draw(){
  const p=player
  $('#speed').textContent=Math.round(p.v*3.6)
  $('#meter').style.setProperty('--power',keys.has('ArrowUp')?'100%':'0%')
- $('#wheel').style.transform='rotate('+p.steer*85+'deg)'
+ const wheelLimit=window.drivingScene?.sensor?.live?80:85
+ $('#wheel').style.transform='rotate('+p.steer*wheelLimit+'deg)'
  document.querySelectorAll('#signals span').forEach((el,i)=>el.classList.toggle('on',p.signal===i*2-1&&p.blink<.39))
  if(audio){
   engine.frequency.value=37+p.v*3

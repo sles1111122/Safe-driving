@@ -25,12 +25,17 @@ window.DrivingSensors=(()=>{
   if(![P3,P4].every(v=>Number.isInteger(v)&&v>=0&&v<=1023))return
   last={P3,P4}
   const pressure=Math.min(800,P3),offset=clamp(P4,20,800)-center
-  const degrees=Math.floor(Math.max(0,Math.abs(offset)-50)/20)
-  const turn=degrees?Math.sign(offset)*degrees/85:0
+  // 近中心每 20 格 1 度，外段以連續斜率逐步加大，左右端點均為滿舵。
+  const travel=Math.max(0,Math.abs(offset)-50)
+  const span=offset<0?center-70:750-center
+  const fine=Math.min(100,span/2)
+  const outer=Math.max(0,travel-fine)/(span-fine)
+  const degrees=travel/20+(80-span/20)*outer*outer
+  const turn=Math.sign(offset)*degrees/80
   const brake=pressure<100?0:pressure<450?4.25:8.5
   update(brake,turn,true)
   zero.hidden=false;status.textContent=''
-  values.textContent='P3 '+P3+' · '+(brake===0?'放開':brake===8.5?'重踩':'輕踩')+' ｜ P4 '+P4+' · '+Math.round(turn*85)+'°'
+  values.textContent='P3 '+P3+' · '+(brake===0?'放開':brake===8.5?'重踩':'輕踩')+' ｜ P4 '+P4+' · '+Math.round(turn*80)+'°'
   clearTimeout(watchdog)
   watchdog=setTimeout(()=>reset('訊號中斷，已釋放控制'),800)
  }

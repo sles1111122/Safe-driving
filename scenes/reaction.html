@@ -43,7 +43,7 @@ header b{margin-left:15px}
 <p>途中可能有手機鈴聲，不用接聽。系統會記錄煞車反應時間和碰撞結果，結束後可下載紀錄。</p>
 <button id="start" disabled>載入駕駛環境中…</button>
 </section></main>
-<script src="sensors.js?v=3"></script><script src="records.js?v=usb1"></script><script src="../assessment.js"></script>
+<script src="sensors.js?v=4"></script><script src="records.js?v=usb1"></script><script src="../assessment.js"></script>
 <script>
 const logbook=DrivingRecords.create("reaction",9)
 const $=id=>document.getElementById(id)
@@ -419,5 +419,5 @@ window.addEventListener('message',e=>{
   logbook.start();running=true;world.start(tick)
  }
 })
-$('world').src='main.html?lesson=1&usb=1&v=width2'
+$('world').src='main.html?lesson=1&usb=4&v=width2'
 </script></html>
