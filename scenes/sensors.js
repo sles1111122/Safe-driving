@@ -25,7 +25,8 @@ window.DrivingSensors=(()=>{
   if(![P3,P4].every(v=>Number.isInteger(v)&&v>=0&&v<=1023))return
   last={P3,P4}
   const pressure=Math.min(800,P3),offset=clamp(P4,20,800)-center
-  const turn=offset< -50?(offset+50)/(center-70):offset>50?(offset-50)/(750-center):0
+  const degrees=Math.floor(Math.max(0,Math.abs(offset)-50)/20)
+  const turn=degrees?Math.sign(offset)*degrees/85:0
   const brake=pressure<100?0:pressure<450?4.25:8.5
   update(brake,turn,true)
   zero.hidden=false;status.textContent=''
