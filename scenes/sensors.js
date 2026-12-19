@@ -25,12 +25,12 @@ window.DrivingSensors=(()=>{
   if(![P3,P4].every(v=>Number.isInteger(v)&&v>=0&&v<=1023))return
   last={P3,P4}
   const pressure=Math.min(800,P3),offset=clamp(P4,20,800)-center
-  // 近中心每 20 格 1 度，外段以連續斜率逐步加大，左右端點均為滿舵。
+  // 近中心每 10 格 1 度，外段以連續斜率逐步加大，左右端點均為滿舵。
   const travel=Math.max(0,Math.abs(offset)-50)
   const span=offset<0?center-70:750-center
   const fine=Math.min(100,span/2)
   const outer=Math.max(0,travel-fine)/(span-fine)
-  const degrees=travel/20+(80-span/20)*outer*outer
+  const degrees=travel/10+(80-span/10)*outer*outer
   const turn=Math.sign(offset)*degrees/80
   const brake=pressure<100?0:pressure<450?4.25:8.5
   update(brake,turn,true)
